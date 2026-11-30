@@ -4735,6 +4735,166 @@ def resolve_race_reference_input(template_type, owner_id, value):
 
     return item_id
 
+# RACE_CHECKLIST_PREVIOUS_RECORD_V1
+
+def _plr_latest_record(owner_id, horse_name, race_date):
+    from contextlib import closing
+    from datetime import datetime
+
+    horse_id = find_template_item_id("horse", owner_id, horse_name)
+    if horse_id is None or race_date is None:
+        return None
+
+    with closing(get_db_connection()) as conn:
+        rows = conn.execute(
+            "SELECT c.id, c.date_of_race, c.distance, "
+            "jockeys.jockey_name AS jockey_name, "
+            "venues.venue_name AS venue_name "
+            "FROM checklists c "
+            "LEFT JOIN jockeys ON jockeys.id = c.jockey_id "
+            "AND jockeys.owner_id = c.owner_id "
+            "LEFT JOIN venues ON venues.id = c.venue_id "
+            "AND venues.owner_id = c.owner_id "
+            "WHERE c.owner_id = ? AND c.horse_id = ?",
+            (owner_id, horse_id),
+        ).fetchall()
+
+    latest = None
+    for row in rows:
+        day = parse_race_date(row["date_of_race"])
+        if isinstance(day, datetime):
+            day = day.date()
+        if day is None or day >= race_date:
+            continue
+        rank = (day, row["id"])
+        if latest is None or rank > latest[0]:
+            latest = (rank, row, day)
+
+    if latest is None:
+        return None
+
+    _, row, day = latest
+    distance = row["distance"]
+    try:
+        distance = int(distance) if distance is not None else None
+    except (TypeError, ValueError, OverflowError):
+        distance = None
+
+    return {
+        "id": row["id"],
+        "date": day,
+        "distance": distance,
+        "jockey": clean_text(row["jockey_name"]),
+        "venue": clean_text(row["venue_name"]),
+    }
+
+
+def _plr_apply(owner_id, horse_name, keys, state_key):
+    from datetime import date
+
+    race_date = st.session_state.get(keys["race_date"], date.today())
+    record = _plr_latest_record(owner_id, horse_name, race_date)
+
+    if record is None:
+        st.session_state[state_key + "_message"] = (
+            "No earlier record is available for this horse "
+            "and race date."
+        )
+        return
+
+    loaded = []
+
+    for field, label in (("jockey", "previous jockey"), ("venue", "previous venue")):
+        value = record[field]
+        if value:
+            st.session_state[keys[field]] = value
+            new_name_key = keys[field] + "_new_name"
+            if new_name_key in st.session_state:
+                st.session_state[new_name_key] = ""
+            loaded.append(label)
+
+    if record["distance"] is not None and 1 <= record["distance"] <= 5000:
+        st.session_state[keys["distance"]] = record["distance"]
+        loaded.append("previous distance")
+
+    if date(1980, 1, 1) <= record["date"] <= date(2100, 12, 31):
+        st.session_state[keys["date"]] = record["date"]
+        loaded.append("previous race date")
+
+    st.session_state[state_key] = "applied"
+    st.session_state[state_key + "_message"] = (
+        "Loaded from the horse's latest earlier record ("
+        + record["date"].isoformat()
+        + "): "
+        + ", ".join(loaded)
+        + ". Missing source values were left unchanged."
+    )
+
+
+def _plr_decline(state_key):
+    st.session_state[state_key] = "declined"
+
+
+def _plr_previous_record_prompt(owner_id, horse_name, keys):
+    from datetime import date
+
+    horse_name = clean_text(horse_name)
+    if not horse_name:
+        return
+
+    race_date = st.session_state.get(keys["race_date"], date.today())
+    record = _plr_latest_record(owner_id, horse_name, race_date)
+    if record is None:
+        return
+
+    state_key = f"plr_{keys['date']}_{horse_name.casefold()}"
+    choice = st.session_state.get(state_key)
+    message = st.session_state.pop(state_key + "_message", None)
+
+    if choice == "declined":
+        return
+
+    with st.container(border=True):
+        if choice == "applied":
+            st.success(message or "Previous race details were loaded.")
+            return
+
+        if message:
+            st.warning(message)
+
+        details = [record["date"].isoformat()]
+        if record["jockey"]:
+            details.append(f"Jockey: {record['jockey']}")
+        if record["venue"]:
+            details.append(f"Venue: {record['venue']}")
+        if record["distance"] is not None:
+            details.append(f"Distance: {record['distance']} m")
+
+        st.write(
+            f"**{horse_name}** has an earlier record. "
+            "Use the latest one as this race's previous race?"
+        )
+        st.caption(" · ".join(details))
+
+        yes_column, no_column = st.columns(2)
+        with yes_column:
+            st.button(
+                "Use latest record",
+                key=state_key + "_use",
+                type="primary",
+                width="stretch",
+                on_click=_plr_apply,
+                args=(owner_id, horse_name, keys, state_key),
+            )
+        with no_column:
+            st.button(
+                "Not now",
+                key=state_key + "_decline",
+                width="stretch",
+                on_click=_plr_decline,
+                args=(state_key,),
+            )
+
 def render_race_checklist_page():
     owner_id = st.session_state.user_id
     st.header('Race Checklist')
@@ -4768,6 +4928,7 @@ def render_race_checklist_page():
     _htc_checklist_loader(owner_id, {'horse': registration_key('selected_horse_idx') + '_accept_name', 'horse_owner': registration_key('selected_horse_owner_idx') + '_accept_name', 'breeding_farm': registration_key('selected_breeding_farm_idx') + '_accept_name', 'stallion': registration_key('selected_stallion_idx') + '_accept_name', 'broodmare_sire': registration_key('selected_broodmare_sire_idx') + '_accept_name', 'trainer': registration_key('selected_trainer_idx') + '_accept_name'})
     with st.container():
         selected_horse_idx = _ht_horse_input('Select Horse (optional)', horse_options, key=registration_key('selected_horse_idx') + '_accept_name', target_keys={'horse_owner': registration_key('selected_horse_owner_idx') + '_accept_name', 'trainer': registration_key('selected_trainer_idx') + '_accept_name', 'stallion': registration_key('selected_stallion_idx') + '_accept_name', 'broodmare_sire': registration_key('selected_broodmare_sire_idx') + '_accept_name', 'breeding_farm': registration_key('selected_breeding_farm_idx') + '_accept_name'})
+        _plr_previous_record_prompt(owner_id, selected_horse_idx, {'jockey': registration_key('selected_previous_jockey_idx') + '_accept_name', 'venue': registration_key('selected_previous_venue_idx') + '_accept_name', 'distance': registration_key('previous_distance'), 'date': registration_key('previous_race_date'), 'race_date': registration_key('date_of_race')})
         selected_horse_owner_idx = _ht_reference_input('Select Horse Owner (optional)', horse_owner_options, key=registration_key('selected_horse_owner_idx') + '_accept_name')
         selected_jockey_idx = render_race_reference_input('Select Jockey (optional)', jockey_options, key=registration_key('selected_jockey_idx') + '_accept_name')
         selected_previous_jockey_idx = render_race_reference_input('Select Previous Jockey (optional)', jockey_options, key=registration_key('selected_previous_jockey_idx') + '_accept_name')
@@ -4780,7 +4941,7 @@ def render_race_checklist_page():
         selected_race_idx = render_race_reference_input('Select Race Name (optional)', race_options, key=registration_key('selected_race_idx') + '_accept_name')
         rf_registration_class_id = _rf_class_select(owner_id, registration_key('race_class_id'))
         distance = _rf_seeded_widget(st.number_input, 'Distance (meters)', min_value=0, max_value=5000, value=0, step=100, key=registration_key('distance'))
-        previous_distance = st.number_input('Previous Distance (meters) (optional)', min_value=0, max_value=5000, value=0, step=100, key=registration_key('previous_distance'))
+        previous_distance = _rf_seeded_widget(st.number_input, 'Previous Distance (meters) (optional)', min_value=0, max_value=5000, value=0, step=100, key=registration_key('previous_distance'))
         date_of_race = _rf_seeded_widget(st.date_input, 'Date of Race', min_value=date(1980, 1, 1), max_value=date(2100, 12, 31), value=date.today(), key=registration_key('date_of_race'))
         previous_race_date = st.date_input('Previous Race Date (optional)', min_value=date(1980, 1, 1), max_value=date(2100, 12, 31), value=None, key=registration_key('previous_race_date'))
         interval_days_preview = calculate_interval_days(date_of_race, previous_race_date)
@@ -4832,6 +4993,7 @@ def render_race_checklist_page():
             else:
                 st.error(message)
     render_batch_import_section(owner_id, criteria)
+
 
 
 
@@ -6510,6 +6672,7 @@ def render_checklist_review_page():
     render_review_stacked_count_charts(owner_id=owner_id, first_filtered_checklists=first_filtered_checklists, second_filtered_checklists=second_filtered_checklists, second_filter_enabled=second_filter_enabled)
     _review_filter_control_in_column(_review_filter_action_columns[1], render_review_filter_history, owner_id)
     render_review_weight_standard_distribution(owner_id=owner_id, first_filtered_checklists=first_filtered_checklists, second_filtered_checklists=second_filtered_checklists, second_filter_enabled=second_filter_enabled)
+    _crp_render_trend(owner_id, first_filtered_checklists, second_filtered_checklists, second_filter_enabled)
     review_metrics = calculate_review_metrics(first_filtered_checklists)
     st.subheader('Review Summary')
 
@@ -6559,7 +6722,6 @@ def render_checklist_review_page():
     weight_summary_col1.metric('Average Weight (Top 3)', f"{review_metrics['average_top_3_weight']:.1f} kg" if review_metrics['average_top_3_weight'] is not None else 'N/A')
     distance_summary_col.metric('Average Distance (Top 3)', f"{review_metrics['average_top_3_distance']:.1f} m" if review_metrics['average_top_3_distance'] is not None else 'N/A')
     interval_summary_col.metric('Average Days Since Last Race (Top 3)', f"{review_metrics['average_top_3_interval_days']:.1f} days" if review_metrics['average_top_3_interval_days'] is not None else 'N/A')
-    _crp_render_trend(owner_id, first_filtered_checklists, second_filtered_checklists, second_filter_enabled)
     st.subheader('Filtered Checklists')
     if first_filtered_checklists:
         st.download_button(label='📥 Download Filtered Results CSV', data=build_csv_download_bytes(first_filtered_checklists, criteria), file_name='horse_checklist_filtered_' + datetime.now().strftime('%Y%m%d_%H%M%S') + '.csv', mime='text/csv')
@@ -6597,6 +6759,7 @@ def render_checklist_review_page():
                     render_checklist_editor(entry=selected_entry, owner_id=owner_id, horses=horses, horse_owners=horse_owners, jockeys=jockeys, trainers=trainers, breeding_farms=breeding_farms, stallions=stallions, venues=venues, race_names=race_names, criteria=criteria)
     else:
         st.info('No checklists match the current filters.')
+
 
 
 
