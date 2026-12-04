@@ -6732,7 +6732,12 @@ def render_checklist_review_page():
             saved_page_size = st.session_state.get(saved_filter_key(owner_id, 'page_size'), 50)
             if saved_page_size not in page_size_options:
                 saved_page_size = 50
+            _rpf_page_size_key = saved_filter_key(owner_id, 'page_size_selector')
+            if _rpf_page_size_key in st.session_state and st.session_state[_rpf_page_size_key] not in page_size_options:
+                st.session_state[_rpf_page_size_key] = saved_page_size
             selected_page_size = _review_page_size_without_duplicate_default(st.selectbox, 'Results per page', page_size_options, index=page_size_options.index(saved_page_size), key=saved_filter_key(owner_id, 'page_size_selector'))
+            if selected_page_size not in page_size_options:
+                selected_page_size = saved_page_size
         if selected_page_size == 'Show all':
             page_size = total_results
         else:
