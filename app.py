@@ -4629,10 +4629,11 @@ def render_template_page(template_type, title, input_label):
 
     with st.form(f"add_{template_type}_form", clear_on_submit=True):
         new_value = st.text_input(input_label)
+        _bd_template_add_birthday_field(template_type, owner_id)
         submitted = st.form_submit_button("Add")
 
         if submitted:
-            success, message = add_template_item(
+            success, message = _bd_template_add(add_template_item, 
                 template_type,
                 owner_id,
                 new_value,
@@ -4661,6 +4662,7 @@ def render_template_page(template_type, title, input_label):
                 value=item_name,
                 key=f"{template_type}_edit_name_{item_id}",
             )
+            _bd_template_birthday_field(template_type, owner_id, item['id'])
 
             col1, col2 = st.columns(2)
 
@@ -4669,7 +4671,7 @@ def render_template_page(template_type, title, input_label):
                     "Update",
                     key=f"{template_type}_update_{item_id}",
                 ):
-                    success, message = update_template_item(
+                    success, message = _bd_template_update(update_template_item, 
                         template_type,
                         item_id,
                         owner_id,
@@ -4944,6 +4946,7 @@ def render_race_checklist_page():
         previous_distance = _rf_seeded_widget(st.number_input, 'Previous Distance (meters) (optional)', min_value=0, max_value=5000, value=0, step=100, key=registration_key('previous_distance'))
         date_of_race = _rf_seeded_widget(st.date_input, 'Date of Race', min_value=date(1980, 1, 1), max_value=date(2100, 12, 31), value=date.today(), key=registration_key('date_of_race'))
         previous_race_date = st.date_input('Previous Race Date (optional)', min_value=date(1980, 1, 1), max_value=date(2100, 12, 31), value=None, key=registration_key('previous_race_date'))
+        _bd_race_birthday_input(owner_id, selected_horse_idx, date_of_race, registration_key('horse_birthday'))
         interval_days_preview = calculate_interval_days(date_of_race, previous_race_date)
         if date_of_race is None:
             st.warning('Please enter the date of race.')
@@ -4982,7 +4985,7 @@ def render_race_checklist_page():
                 st.error('Date of race is required.')
                 return
             try:
-                success, message = add_checklist(owner_id=owner_id, horse_id=resolve_race_reference_input('horse', owner_id, selected_horse_idx), horse_owner_id=resolve_race_reference_input('horse_owner', owner_id, selected_horse_owner_idx), jockey_id=resolve_race_reference_input('jockey', owner_id, selected_jockey_idx), previous_jockey_id=resolve_race_reference_input('jockey', owner_id, selected_previous_jockey_idx), trainer_id=resolve_race_reference_input('trainer', owner_id, selected_trainer_idx), breeding_farm_id=resolve_race_reference_input('breeding_farm', owner_id, selected_breeding_farm_idx), stallion_id=resolve_race_reference_input('stallion', owner_id, selected_stallion_idx), broodmare_sire_id=resolve_race_reference_input('stallion', owner_id, selected_broodmare_sire_idx), venue_id=resolve_race_reference_input('venue', owner_id, selected_venue_idx), previous_venue_id=resolve_race_reference_input('venue', owner_id, selected_previous_venue_idx), race_name_id=resolve_race_reference_input('race_name', owner_id, selected_race_idx), distance=to_optional_int(distance), previous_distance=to_optional_int(previous_distance), date_of_race=normalized_date_of_race, previous_race_date=normalized_previous_race_date, weight_change=to_optional_signed_float(weight_change), memo=clean_text(memo), finished_place=clean_text(finished_place), checklist_data=checklist_data if any(checklist_data.values()) else None, program_number=to_optional_int(program_number), number_of_horses=to_optional_int(number_of_horses), odds=to_optional_float(odds), prize=to_optional_float(prize), bracket_number=to_optional_int(bracket_number), horse_number=to_optional_int(horse_number), horse_weight=to_optional_float(horse_weight), race_class_id=rf_registration_class_id)
+                success, message = _bd_add_checklist(add_checklist, owner_id=owner_id, horse_id=resolve_race_reference_input('horse', owner_id, selected_horse_idx), horse_owner_id=resolve_race_reference_input('horse_owner', owner_id, selected_horse_owner_idx), jockey_id=resolve_race_reference_input('jockey', owner_id, selected_jockey_idx), previous_jockey_id=resolve_race_reference_input('jockey', owner_id, selected_previous_jockey_idx), trainer_id=resolve_race_reference_input('trainer', owner_id, selected_trainer_idx), breeding_farm_id=resolve_race_reference_input('breeding_farm', owner_id, selected_breeding_farm_idx), stallion_id=resolve_race_reference_input('stallion', owner_id, selected_stallion_idx), broodmare_sire_id=resolve_race_reference_input('stallion', owner_id, selected_broodmare_sire_idx), venue_id=resolve_race_reference_input('venue', owner_id, selected_venue_idx), previous_venue_id=resolve_race_reference_input('venue', owner_id, selected_previous_venue_idx), race_name_id=resolve_race_reference_input('race_name', owner_id, selected_race_idx), distance=to_optional_int(distance), previous_distance=to_optional_int(previous_distance), date_of_race=normalized_date_of_race, previous_race_date=normalized_previous_race_date, weight_change=to_optional_signed_float(weight_change), memo=clean_text(memo), finished_place=clean_text(finished_place), checklist_data=checklist_data if any(checklist_data.values()) else None, program_number=to_optional_int(program_number), number_of_horses=to_optional_int(number_of_horses), odds=to_optional_float(odds), prize=to_optional_float(prize), bracket_number=to_optional_int(bracket_number), horse_number=to_optional_int(horse_number), horse_weight=to_optional_float(horse_weight), race_class_id=rf_registration_class_id)
             except ValueError as reference_error:
                 st.error(str(reference_error))
                 return
@@ -5920,15 +5923,36 @@ def render_second_filter_section(owner_id, first_filtered_checklists, horse_ids,
         second_filter_date_to = st.date_input('Second Filter To Date', key=second_filter_key(owner_id, 'date_to'))
         second_filter_places = st.multiselect('Second Filter by Finished Place (着順)', [str(i) for i in range(1, 19)], help='Example: Select 1, 2, 3 for top-three results.', key=second_filter_key(owner_id, 'places'))
         second_exclude_finished_places = st.multiselect('Second Filter Exclude Finished Place (着順)', [str(i) for i in range(1, 19)], help='Example: Select 1, 2, 3 to exclude first-, second-, and third-place results.', key=second_filter_key(owner_id, 'exclude_places'))
-        second_enable_bracket_filter = st.checkbox('Enable Second Filter Bracket Number', key=second_filter_key(owner_id, 'enable_bracket_filter'))
+        with st.container(key='bd_side_second_bracket'):
+            _bd_side_by_side_css()
+            _bd_columns_second_bracket = st.columns(2)
+            with _bd_columns_second_bracket[0]:
+                second_enable_bracket_filter = st.checkbox('Enable Second Filter Bracket Number', key=second_filter_key(owner_id, 'enable_bracket_filter'))
+            with _bd_columns_second_bracket[1]:
+                _bd_exact_checkbox(owner_id, 'second_bracket')
         second_filter_bracket_from = _review_stable_numeric_filter_input(st.number_input, owner_id, 'Second Filter From Bracket Number (枠番)', min_value=1, max_value=8, step=1, key=second_filter_key(owner_id, 'bracket_from'))
-        second_filter_bracket_to = _review_stable_numeric_filter_input(st.number_input, owner_id, 'Second Filter To Bracket Number (枠番)', min_value=1, max_value=8, step=1, key=second_filter_key(owner_id, 'bracket_to'))
-        second_enable_horse_filter = st.checkbox('Enable Second Filter Horse Number', key=second_filter_key(owner_id, 'enable_horse_filter'))
+        second_filter_bracket_to = _review_stable_numeric_filter_input(st.number_input, owner_id, 'Second Filter To Bracket Number (枠番)', min_value=1, max_value=8, step=1, key=second_filter_key(owner_id, 'bracket_to'), disabled=_bd_exact_checked(owner_id, 'second_bracket'))
+        second_filter_bracket_to = _bd_exact_value(owner_id, 'second_bracket', second_filter_bracket_from, second_filter_bracket_to)
+        with st.container(key='bd_side_second_horse'):
+            _bd_side_by_side_css()
+            _bd_columns_second_horse = st.columns(2)
+            with _bd_columns_second_horse[0]:
+                second_enable_horse_filter = st.checkbox('Enable Second Filter Horse Number', key=second_filter_key(owner_id, 'enable_horse_filter'))
+            with _bd_columns_second_horse[1]:
+                _bd_exact_checkbox(owner_id, 'second_horse')
         second_filter_horse_from = _review_stable_numeric_filter_input(st.number_input, owner_id, 'Second Filter From Horse Number (馬番)', min_value=1, max_value=18, step=1, key=second_filter_key(owner_id, 'horse_from'))
-        second_filter_horse_to = _review_stable_numeric_filter_input(st.number_input, owner_id, 'Second Filter To Horse Number (馬番)', min_value=1, max_value=18, step=1, key=second_filter_key(owner_id, 'horse_to'))
-        second_enable_weight_filter = st.checkbox('Enable Second Filter Horse Weight', key=second_filter_key(owner_id, 'enable_weight_filter'))
+        second_filter_horse_to = _review_stable_numeric_filter_input(st.number_input, owner_id, 'Second Filter To Horse Number (馬番)', min_value=1, max_value=18, step=1, key=second_filter_key(owner_id, 'horse_to'), disabled=_bd_exact_checked(owner_id, 'second_horse'))
+        second_filter_horse_to = _bd_exact_value(owner_id, 'second_horse', second_filter_horse_from, second_filter_horse_to)
+        with st.container(key='bd_side_second_weight'):
+            _bd_side_by_side_css()
+            _bd_columns_second_weight = st.columns(2)
+            with _bd_columns_second_weight[0]:
+                second_enable_weight_filter = st.checkbox('Enable Second Filter Horse Weight', key=second_filter_key(owner_id, 'enable_weight_filter'))
+            with _bd_columns_second_weight[1]:
+                _bd_exact_checkbox(owner_id, 'second_weight')
         second_filter_weight_from = _review_stable_numeric_filter_input(st.number_input, owner_id, 'Second Filter From Horse Weight (kg)', min_value=0.0, max_value=999.9, step=0.1, key=second_filter_key(owner_id, 'weight_from'))
-        second_filter_weight_to = _review_stable_numeric_filter_input(st.number_input, owner_id, 'Second Filter To Horse Weight (kg)', min_value=0.0, max_value=999.9, step=0.1, key=second_filter_key(owner_id, 'weight_to'))
+        second_filter_weight_to = _review_stable_numeric_filter_input(st.number_input, owner_id, 'Second Filter To Horse Weight (kg)', min_value=0.0, max_value=999.9, step=0.1, key=second_filter_key(owner_id, 'weight_to'), disabled=_bd_exact_checked(owner_id, 'second_weight'))
+        second_filter_weight_to = _bd_exact_value(owner_id, 'second_weight', second_filter_weight_from, second_filter_weight_to)
     second_selected_filters = {'horse_id': selected_horse_id, 'horse_owner_id': selected_horse_owner_id, 'jockey_id': selected_jockey_id, 'previous_jockey_id': selected_previous_jockey_id, 'trainer_id': selected_trainer_id, 'breeding_farm_id': selected_breeding_farm_id, 'stallion_id': selected_stallion_id, 'broodmare_sire_id': selected_broodmare_sire_id, 'previous_venue_id': selected_previous_venue_id, 'race_name_id': selected_race_name_id, 'race_class_id': rf_second_class_id}
     second_filtered_checklists = filter_checklists(checklists=first_filtered_checklists, selected_filters=second_selected_filters, selected_venue_ids=second_selected_venue_ids, criteria_filters=second_filter_criteria, criteria_mode=second_criteria_mode, distance_from=second_filter_distance_from, distance_to=second_filter_distance_to, previous_distance_from=second_filter_previous_distance_from, previous_distance_to=second_filter_previous_distance_to, interval_days_from=second_filter_interval_days_from, interval_days_to=second_filter_interval_days_to, enable_weight_change_filter=second_filter_enable_weight_change_filter, weight_change_from=second_filter_weight_change_from, weight_change_to=second_filter_weight_change_to, date_from=second_filter_date_from, date_to=second_filter_date_to, memo_keyword=second_filter_memo_keyword, program_number=second_filter_program_number, number_of_horses=second_filter_number_of_horses, finished_places=second_filter_places, exclude_finished_places=second_exclude_finished_places, odds_from=second_filter_odds_from, odds_to=second_filter_odds_to, prize_from=second_filter_prize_from, prize_to=second_filter_prize_to, enable_bracket_filter=second_enable_bracket_filter, bracket_from=second_filter_bracket_from, bracket_to=second_filter_bracket_to, enable_horse_filter=second_enable_horse_filter, horse_from=second_filter_horse_from, horse_to=second_filter_horse_to, enable_weight_filter=second_enable_weight_filter, weight_from=second_filter_weight_from, weight_to=second_filter_weight_to, enable_distance_filter=st.session_state.get(second_filter_key(owner_id, 'enable_distance_filter'), False), enable_previous_distance_filter=st.session_state.get(second_filter_key(owner_id, 'enable_previous_distance_filter'), False), enable_interval_days_filter=st.session_state.get(second_filter_key(owner_id, 'enable_interval_days_filter'), False))
     return (second_filtered_checklists, True)
@@ -6491,7 +6515,7 @@ def render_checklist_review_page():
     _current_review_filter_place_panel()
     _rf_loader(owner_id, 'review')
     _review_show_numeric_filter_repair_notice(owner_id)
-    checklists = get_user_checklists(owner_id)
+    checklists = _bd_review_checklists(owner_id, get_user_checklists(owner_id), show_controls=False)
     horses = get_user_horses(owner_id)
     horse_owners = get_user_horse_owners(owner_id)
     jockeys = get_user_jockeys(owner_id)
@@ -6612,6 +6636,7 @@ def render_checklist_review_page():
             filter_odds_to = _review_stable_numeric_filter_input(st.number_input, owner_id, 'To Odds', min_value=0.0, max_value=999.9, step=0.1, key=saved_filter_key(owner_id, 'odds_to'))
             filter_prize_from = _review_stable_numeric_filter_input(st.number_input, owner_id, 'From Prize (¥)', min_value=0.0, max_value=1000000000.0, step=1000.0, key=saved_filter_key(owner_id, 'prize_from'))
             filter_prize_to = _review_stable_numeric_filter_input(st.number_input, owner_id, 'To Prize (¥)', min_value=0.0, max_value=1000000000.0, step=1000.0, key=saved_filter_key(owner_id, 'prize_to'))
+            _bd_review_filter_controls(owner_id)
         with right_col:
             filter_criteria = st.multiselect('Filter by Criteria', [criterion['criteria_name'] for criterion in criteria], key=saved_filter_key(owner_id, 'criteria'))
             criteria_mode = st.radio('Criteria match mode', ['AND', 'OR', 'NOT matched by criteria'], horizontal=True, key=saved_filter_key(owner_id, 'criteria_mode'))
@@ -6631,15 +6656,36 @@ def render_checklist_review_page():
             filter_date_to = st.date_input('To Date', key=saved_filter_key(owner_id, 'date_to'))
             filter_places = st.multiselect('Filter by Finished Place (着順)', [str(i) for i in range(1, 19)], help='Example: Select 1, 2, 3 for top-three results.', key=saved_filter_key(owner_id, 'places'))
             exclude_finished_places = st.multiselect('Exclude Finished Place (着順)', [str(i) for i in range(1, 19)], help='Example: Select 1, 2, 3 to show all results except first-, second-, and third-place horses.', key=saved_filter_key(owner_id, 'exclude_places'))
-            enable_bracket_filter = st.checkbox('Enable Bracket Number filter', key=saved_filter_key(owner_id, 'enable_bracket_filter'))
+            with st.container(key='bd_side_first_bracket'):
+                _bd_side_by_side_css()
+                _bd_columns_first_bracket = st.columns(2)
+                with _bd_columns_first_bracket[0]:
+                    enable_bracket_filter = st.checkbox('Enable Bracket Number filter', key=saved_filter_key(owner_id, 'enable_bracket_filter'))
+                with _bd_columns_first_bracket[1]:
+                    _bd_exact_checkbox(owner_id, 'first_bracket')
             filter_bracket_from = _review_stable_numeric_filter_input(st.number_input, owner_id, 'From Bracket Number (枠番)', min_value=1, max_value=8, step=1, key=saved_filter_key(owner_id, 'bracket_from'))
-            filter_bracket_to = _review_stable_numeric_filter_input(st.number_input, owner_id, 'To Bracket Number (枠番)', min_value=1, max_value=8, step=1, key=saved_filter_key(owner_id, 'bracket_to'))
-            enable_horse_filter = st.checkbox('Enable Horse Number filter', key=saved_filter_key(owner_id, 'enable_horse_filter'))
+            filter_bracket_to = _review_stable_numeric_filter_input(st.number_input, owner_id, 'To Bracket Number (枠番)', min_value=1, max_value=8, step=1, key=saved_filter_key(owner_id, 'bracket_to'), disabled=_bd_exact_checked(owner_id, 'first_bracket'))
+            filter_bracket_to = _bd_exact_value(owner_id, 'first_bracket', filter_bracket_from, filter_bracket_to)
+            with st.container(key='bd_side_first_horse'):
+                _bd_side_by_side_css()
+                _bd_columns_first_horse = st.columns(2)
+                with _bd_columns_first_horse[0]:
+                    enable_horse_filter = st.checkbox('Enable Horse Number filter', key=saved_filter_key(owner_id, 'enable_horse_filter'))
+                with _bd_columns_first_horse[1]:
+                    _bd_exact_checkbox(owner_id, 'first_horse')
             filter_horse_from = _review_stable_numeric_filter_input(st.number_input, owner_id, 'From Horse Number (馬番)', min_value=1, max_value=18, step=1, key=saved_filter_key(owner_id, 'horse_from'))
-            filter_horse_to = _review_stable_numeric_filter_input(st.number_input, owner_id, 'To Horse Number (馬番)', min_value=1, max_value=18, step=1, key=saved_filter_key(owner_id, 'horse_to'))
-            enable_weight_filter = st.checkbox('Enable Horse Weight filter', key=saved_filter_key(owner_id, 'enable_weight_filter'))
+            filter_horse_to = _review_stable_numeric_filter_input(st.number_input, owner_id, 'To Horse Number (馬番)', min_value=1, max_value=18, step=1, key=saved_filter_key(owner_id, 'horse_to'), disabled=_bd_exact_checked(owner_id, 'first_horse'))
+            filter_horse_to = _bd_exact_value(owner_id, 'first_horse', filter_horse_from, filter_horse_to)
+            with st.container(key='bd_side_first_weight'):
+                _bd_side_by_side_css()
+                _bd_columns_first_weight = st.columns(2)
+                with _bd_columns_first_weight[0]:
+                    enable_weight_filter = st.checkbox('Enable Horse Weight filter', key=saved_filter_key(owner_id, 'enable_weight_filter'))
+                with _bd_columns_first_weight[1]:
+                    _bd_exact_checkbox(owner_id, 'first_weight')
             filter_weight_from = _review_stable_numeric_filter_input(st.number_input, owner_id, 'From Horse Weight (kg)', min_value=0.0, max_value=999.9, step=0.1, key=saved_filter_key(owner_id, 'weight_from'))
-            filter_weight_to = _review_stable_numeric_filter_input(st.number_input, owner_id, 'To Horse Weight (kg)', min_value=0.0, max_value=999.9, step=0.1, key=saved_filter_key(owner_id, 'weight_to'))
+            filter_weight_to = _review_stable_numeric_filter_input(st.number_input, owner_id, 'To Horse Weight (kg)', min_value=0.0, max_value=999.9, step=0.1, key=saved_filter_key(owner_id, 'weight_to'), disabled=_bd_exact_checked(owner_id, 'first_weight'))
+            filter_weight_to = _bd_exact_value(owner_id, 'first_weight', filter_weight_from, filter_weight_to)
         filter_save_col1, filter_save_col2 = st.columns([3, 1])
         with filter_save_col1:
             saved_filter_title = st.text_input('Save current filter with title', placeholder='Example: Tokyo 1600m, -6kg to 2kg, 21-35 days interval', key=saved_filter_key(owner_id, 'new_title'))
@@ -9470,6 +9516,446 @@ def _nt_page():
             _nt_share_tab(owner)
 
 
+# HORSE_BIRTHDAY_V1
+_BD_MIN_DATE = (1980, 1, 1)
+
+
+def _bd_parse(value):
+    from datetime import date, datetime
+    if value is None or value == "":
+        return None
+    if isinstance(value, datetime):
+        return value.date()
+    if isinstance(value, date):
+        return value
+    try:
+        return date.fromisoformat(str(value).strip().replace("/", "-")[:10])
+    except ValueError:
+        return None
+
+
+def _bd_days(birthday, race_day):
+    born, race = _bd_parse(birthday), _bd_parse(race_day)
+    if born is None or race is None or race < born:
+        return None
+    return (race - born).days
+
+
+def _bd_age_text(days):
+    return f"{days:,} days (about {days / 365.25:.1f} years)"
+
+
+def _bd_connect():
+    conn = get_db_connection()
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS horse_birthdays ("
+        "owner_id INTEGER NOT NULL, horse_id INTEGER NOT NULL, birthday TEXT NOT NULL, "
+        "updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY (owner_id, horse_id))"
+    )
+    return conn
+
+
+def _bd_map(owner_id):
+    from contextlib import closing
+    with closing(_bd_connect()) as conn:
+        rows = conn.execute(
+            "SELECT b.horse_id AS horse_id, b.birthday AS birthday FROM horse_birthdays b "
+            "JOIN horses h ON h.id = b.horse_id AND h.owner_id = b.owner_id WHERE b.owner_id = ?",
+            (owner_id,),
+        ).fetchall()
+    result = {}
+    for row in rows:
+        day = _bd_parse(row["birthday"])
+        if day is not None:
+            result[row["horse_id"]] = day
+    return result
+
+
+def _bd_get(owner_id, horse_id):
+    return _bd_map(owner_id).get(horse_id) if horse_id is not None else None
+
+
+def _bd_set(owner_id, horse_id, birthday):
+    from contextlib import closing
+    from datetime import date
+    day = _bd_parse(birthday)
+    if day is None:
+        raise ValueError("Enter a valid birthday.")
+    if day < date(*_BD_MIN_DATE) or day > date.today():
+        raise ValueError("Birthday must be between 1980-01-01 and today.")
+    with closing(_bd_connect()) as conn, conn:
+        conn.execute("BEGIN IMMEDIATE")
+        if conn.execute("SELECT 1 FROM horses WHERE id = ? AND owner_id = ?", (horse_id, owner_id)).fetchone() is None:
+            raise ValueError("The horse is no longer registered.")
+        conn.execute(
+            "INSERT INTO horse_birthdays (owner_id, horse_id, birthday) VALUES (?, ?, ?) "
+            "ON CONFLICT(owner_id, horse_id) DO UPDATE SET birthday = excluded.birthday, "
+            "updated_at = CURRENT_TIMESTAMP",
+            (owner_id, horse_id, day.isoformat()),
+        )
+
+
+def _bd_clear(owner_id, horse_id):
+    from contextlib import closing
+    with closing(_bd_connect()) as conn, conn:
+        conn.execute("DELETE FROM horse_birthdays WHERE owner_id = ? AND horse_id = ?", (owner_id, horse_id))
+
+
+def _bd_age_state(owner_id):
+    return {
+        "from": (f"bd_age_widget_from_{owner_id}", f"bd_age_stored_from_{owner_id}"),
+        "to": (f"bd_age_widget_to_{owner_id}", f"bd_age_stored_to_{owner_id}"),
+        "exact": (f"bd_exact_{owner_id}_birthday_days", f"bd_age_stored_exact_{owner_id}"),
+    }
+
+
+def _bd_age_range(owner_id):
+    values = {}
+    for name, (widget, stored) in _bd_age_state(owner_id).items():
+        values[name] = st.session_state[widget] if widget in st.session_state else st.session_state.get(stored)
+    minimum, maximum, exact = values["from"], values["to"], bool(values["exact"])
+    if exact and minimum is not None:
+        maximum = minimum
+    return minimum, maximum
+
+
+def _bd_review_filter_controls(owner_id):
+    state = _bd_age_state(owner_id)
+    for widget, stored in state.values():
+        if widget not in st.session_state and st.session_state.get(stored) is not None:
+            st.session_state[widget] = st.session_state[stored]
+    st.markdown("**Days Since Horse Birthday (on race day)**")
+    exact = _bd_exact_checkbox(owner_id, "birthday_days")
+    minimum = st.number_input("From Days Since Birthday", min_value=0, max_value=36500, value=None, step=1,
+                              placeholder="", key=state["from"][0])
+    maximum = st.number_input("To Days Since Birthday", min_value=0, max_value=36500, value=None, step=1,
+                              placeholder="", key=state["to"][0], disabled=exact)
+    st.session_state[state["from"][1]] = minimum
+    st.session_state[state["to"][1]] = maximum
+    st.session_state[state["exact"][1]] = exact
+    summary = st.session_state.get(f"bd_age_summary_{owner_id}")
+    if summary is None:
+        return
+    matched, total, unknown, active = summary
+    if active:
+        st.caption(f"{matched} of {total} checklists match. {unknown} without a usable birthday are excluded. "
+                   "This range applies to the first and second filter.")
+    else:
+        st.caption(f"{total - unknown} of {total} checklists have a birthday-based age. "
+                   "Leave both fields empty to show all checklists.")
+
+
+def _bd_review_checklists(owner_id, checklists, show_controls=True):
+    birthdays = _bd_map(owner_id)
+    enriched = []
+    for entry in checklists:
+        item = dict(entry)
+        born = birthdays.get(item.get("horse_id"))
+        item["horse_birthday"] = born.isoformat() if born else ""
+        item["horse_age_days"] = _bd_days(born, item.get("date_of_race"))
+        enriched.append(item)
+    if show_controls:
+        with st.expander("🎂 Days since horse birthday (on race day)", expanded=True):
+            _bd_review_filter_controls(owner_id)
+    minimum, maximum = _bd_age_range(owner_id)
+    unknown = sum(1 for item in enriched if item["horse_age_days"] is None)
+    if minimum is None and maximum is None:
+        st.session_state[f"bd_age_summary_{owner_id}"] = (len(enriched), len(enriched), unknown, False)
+        return enriched
+    if minimum is not None and maximum is not None and minimum > maximum:
+        st.warning("Days since birthday: From is greater than To, so no checklist can match.")
+        st.session_state[f"bd_age_summary_{owner_id}"] = (0, len(enriched), unknown, True)
+        return []
+    matched = [
+        item for item in enriched
+        if item["horse_age_days"] is not None
+        and (minimum is None or item["horse_age_days"] >= minimum)
+        and (maximum is None or item["horse_age_days"] <= maximum)
+    ]
+    st.session_state[f"bd_age_summary_{owner_id}"] = (len(matched), len(enriched), unknown, True)
+    return matched
+
+
+
+
+def _bd_race_birthday_input(owner_id, horse_name, race_date, key):
+    from datetime import date
+    name = " ".join(str(horse_name or "").split())
+    horse_id = find_template_item_id("horse", owner_id, name) if name else None
+    template_birthday = _bd_get(owner_id, horse_id)
+    if template_birthday is not None and template_birthday > date.today():
+        template_birthday = None
+    token_key = key + "_prefill"
+    token = (name.casefold(), template_birthday)
+    if st.session_state.get(token_key) != token:
+        st.session_state[key] = template_birthday
+        st.session_state[token_key] = token
+    birthday = st.date_input(
+        "Horse Birthday (optional)", value=None, min_value=date(*_BD_MIN_DATE), max_value=date.today(),
+        key=key, help="Filled from the Horses birthday when available. It is saved to the horse when the checklist is saved.",
+    )
+    if birthday is None:
+        st.caption("Enter a birthday to calculate days since birthday on race day.")
+    elif race_date is None:
+        st.caption("Choose the race date to calculate days since birthday.")
+    elif birthday > race_date:
+        st.error("Horse birthday is after the race date.")
+    else:
+        st.caption("Days since birthday on race day: " + _bd_age_text((race_date - birthday).days))
+    st.session_state["_bd_pending"] = {"owner": owner_id, "birthday": birthday, "race_date": race_date}
+    return birthday
+
+
+def _bd_add_checklist(function, *args, **kwargs):
+    pending = st.session_state.get("_bd_pending") or {}
+    owner_id = kwargs.get("owner_id", args[0] if args else None)
+    horse_id = kwargs.get("horse_id", args[1] if len(args) > 1 else None)
+    birthday = pending.get("birthday") if pending.get("owner") == owner_id else None
+    race_date = pending.get("race_date")
+    if birthday is not None and race_date is not None and birthday > race_date:
+        return (False, "Horse birthday cannot be after the race date.")
+    result = function(*args, **kwargs)
+    if (birthday is not None and horse_id is not None and isinstance(result, (tuple, list))
+            and result and result[0] is True):
+        try:
+            _bd_set(owner_id, horse_id, birthday)
+        except Exception as error:
+            st.warning(f"The checklist was saved, but the horse birthday could not be saved: {error}")
+    return result
+
+
+
+
+
+
+
+
+# HORSE_BIRTHDAY_TEMPLATE_V1
+def _bd_success(result):
+    return isinstance(result, (tuple, list)) and bool(result) and result[0] is True
+
+
+def _bd_call_values(names, args, kwargs):
+    values = dict(zip(names, args))
+    values.update({key: value for key, value in kwargs.items() if key in names})
+    return values
+
+
+def _bd_template_birthday_field(template_type, owner_id, item_id):
+    from datetime import date
+    if template_type != "horse":
+        return
+    current = _bd_get(owner_id, item_id)
+    key = f"bd_tpl_date_{owner_id}_{item_id}_{current.isoformat() if current else 'none'}"
+    typed = st.date_input(
+        "Birthday (optional)", value=current, min_value=date(*_BD_MIN_DATE), max_value=date.today(),
+        key=key, format="YYYY/MM/DD",
+        help="Type a date such as 2022/03/15 or choose it from the calendar. It is saved when you press Update.",
+    )
+    if typed is not None:
+        st.caption("Days since birthday today: " + _bd_age_text((date.today() - typed).days))
+    if current is not None:
+        st.checkbox("Remove saved birthday when I press Update", key=key + "_remove")
+
+
+def _bd_template_add_birthday_field(template_type, owner_id):
+    from datetime import date
+    if template_type != "horse":
+        return
+    st.date_input(
+        "Birthday (optional)", value=None, min_value=date(*_BD_MIN_DATE), max_value=date.today(),
+        key=f"bd_tpl_add_date_{owner_id}", format="YYYY/MM/DD",
+        help="Type a date such as 2022/03/15. It is saved with the new horse.",
+    )
+
+
+def _bd_template_update(function, *args, **kwargs):
+    result = function(*args, **kwargs)
+    values = _bd_call_values(("template_type", "item_id", "owner_id", "new_value"), args, kwargs)
+    if values.get("template_type") != "horse" or not _bd_success(result):
+        return result
+    owner_id, item_id = values.get("owner_id"), values.get("item_id")
+    if owner_id is None or item_id is None:
+        return result
+    try:
+        current = _bd_get(owner_id, item_id)
+        key = f"bd_tpl_date_{owner_id}_{item_id}_{current.isoformat() if current else 'none'}"
+        if st.session_state.get(key + "_remove"):
+            _bd_clear(owner_id, item_id)
+        else:
+            typed = st.session_state.get(key)
+            if typed is not None and typed != current:
+                _bd_set(owner_id, item_id, typed)
+    except Exception as error:
+        st.warning(f"The horse was updated, but the birthday could not be saved: {error}")
+    return result
+
+
+def _bd_template_add(function, *args, **kwargs):
+    result = function(*args, **kwargs)
+    values = _bd_call_values(("template_type", "owner_id", "value"), args, kwargs)
+    if values.get("template_type") != "horse" or not _bd_success(result):
+        return result
+    owner_id = values.get("owner_id")
+    typed = st.session_state.get(f"bd_tpl_add_date_{owner_id}")
+    if owner_id is None or typed is None:
+        return result
+    try:
+        horse_id = find_template_item_id("horse", owner_id, values.get("value"))
+        if horse_id is not None:
+            _bd_set(owner_id, horse_id, typed)
+    except Exception as error:
+        st.warning(f"The horse was added, but the birthday could not be saved: {error}")
+    return result
+
+
+# SEARCH_FROM_AS_TO_V1
+def _bd_exact_key(owner_id, name):
+    return f"bd_exact_{owner_id}_{name}"
+
+
+def _bd_exact_checked(owner_id, name):
+    return bool(st.session_state.get(_bd_exact_key(owner_id, name), False))
+
+
+def _bd_exact_checkbox(owner_id, name):
+    return st.checkbox(
+        "Use From value as To value", key=_bd_exact_key(owner_id, name),
+        help="Searches for exactly the From value. The To field is ignored while this is checked.",
+    )
+
+
+def _bd_exact_value(owner_id, name, from_value, to_value):
+    if _bd_exact_checked(owner_id, name) and from_value is not None:
+        return from_value
+    return to_value
+
+
+# BIRTHDAY_REVIEW_PANEL_V1
+def _bd_side_by_side_css():
+    st.markdown(
+        "<style>[class*='st-key-bd_side_'] [data-testid='stHorizontalBlock']{flex-wrap:nowrap !important;gap:.75rem;}"
+        "[class*='st-key-bd_side_'] [data-testid='stColumn']{min-width:0 !important;}</style>",
+        unsafe_allow_html=True,
+    )
+
+
+# HORSE_BIRTHDAY_TEMPLATE_FORM_V1
+def _bd_template_form_birthday(owner_id, horse_name):
+    from datetime import date
+    name = " ".join(str(horse_name or "").split())
+    horse_id = find_template_item_id("horse", owner_id, name) if name else None
+    current = _bd_get(owner_id, horse_id) if horse_id is not None else None
+    token = current.isoformat() if current else "none"
+    key = f"bd_ht_date_{owner_id}_{name.casefold() or 'new'}_{token}"
+    typed = st.date_input(
+        "Horse birthday", value=current, min_value=date(*_BD_MIN_DATE), max_value=date.today(),
+        key=key, format="YYYY/MM/DD",
+        help="Type a date such as 2022/03/15. It is saved with the horse when you save the template "
+        "and fills the Race Checklist when this horse is selected.",
+    )
+    remove = False
+    if typed is not None:
+        st.caption("Days since birthday today: " + _bd_age_text((date.today() - typed).days))
+    if current is not None:
+        remove = st.checkbox("Remove saved birthday", key=key + "_remove")
+    return None if remove else typed, remove
+
+
+def _bd_template_queue(owner_id, horse_name, form_value):
+    birthday, remove = form_value if isinstance(form_value, tuple) else (form_value, False)
+    name = " ".join(str(horse_name or "").split())
+    if name and (birthday is not None or remove):
+        st.session_state["_bd_ht_pending"] = {"owner": owner_id, "name": name, "birthday": birthday, "remove": remove}
+
+
+def _bd_template_flush():
+    pending = st.session_state.pop("_bd_ht_pending", None)
+    if not pending:
+        return
+    try:
+        horse_id = find_template_item_id("horse", pending["owner"], pending["name"])
+        if horse_id is None:
+            return
+        if pending["remove"]:
+            _bd_clear(pending["owner"], horse_id)
+        elif pending["birthday"] is not None:
+            _bd_set(pending["owner"], horse_id, pending["birthday"])
+    except Exception as error:
+        st.warning(f"The horse template was saved, but the birthday could not be saved: {error}")
+
+
+# HORSE_TEMPLATE_BIRTHDAY_PROXY_V1
+import functools as _bd_functools
+
+
+def _bd_template_page_active(real):
+    page = real.session_state.get("app_navigation_page")
+    if page is None:
+        return True
+    text = str(page).casefold()
+    return "horse" in text and "template" in text
+
+
+def _bd_widget_label(args, kwargs):
+    label = args[0] if args else kwargs.get("label")
+    return " ".join(label.split()).casefold() if isinstance(label, str) else ""
+
+
+class _BdTemplateStreamlit:
+    def __init__(self, real):
+        object.__setattr__(self, "_bd_real", real)
+        object.__setattr__(self, "_bd_horse", None)
+        object.__setattr__(self, "_bd_form", (None, False))
+
+    def __getattr__(self, name):
+        value = getattr(self._bd_real, name)
+        if name == "selectbox" and callable(value) and _bd_template_page_active(self._bd_real):
+            return self._bd_wrap_horse_field(value)
+        if name in ("button", "form_submit_button") and callable(value) and _bd_template_page_active(self._bd_real):
+            return self._bd_wrap_save_button(value)
+        return value
+
+    def __setattr__(self, name, value):
+        setattr(self._bd_real, name, value)
+
+    def __dir__(self):
+        return dir(self._bd_real)
+
+    def _bd_wrap_horse_field(self, function):
+        proxy = self
+
+        @_bd_functools.wraps(function)
+        def wrapper(*args, **kwargs):
+            result = function(*args, **kwargs)
+            if _bd_widget_label(args, kwargs) == "horse":
+                owner_id = proxy._bd_real.session_state.get("user_id")
+                object.__setattr__(proxy, "_bd_horse", result)
+                if owner_id is not None:
+                    object.__setattr__(proxy, "_bd_form", _bd_template_form_birthday(owner_id, result))
+            return result
+
+        return wrapper
+
+    def _bd_wrap_save_button(self, function):
+        proxy = self
+
+        @_bd_functools.wraps(function)
+        def wrapper(*args, **kwargs):
+            result = function(*args, **kwargs)
+            if result and _bd_widget_label(args, kwargs) == "save template":
+                owner_id = proxy._bd_real.session_state.get("user_id")
+                if owner_id is not None:
+                    _bd_template_queue(owner_id, proxy._bd_horse, proxy._bd_form)
+            return result
+
+        return wrapper
+
+
+def _bd_template_streamlit(real):
+    return real if isinstance(real, _BdTemplateStreamlit) else _BdTemplateStreamlit(real)
+
+
 def main():
     _review_was_logged_in = bool(st.session_state.get('logged_in', False))
     st.session_state.setdefault('app_navigation_page', 'Checklist Review')
@@ -9553,6 +10039,8 @@ def main():
 
 
 
+st = _bd_template_streamlit(st)
+_bd_template_flush()
 if __name__ == "__main__":
     main()
 
