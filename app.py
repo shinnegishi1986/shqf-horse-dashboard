@@ -3095,6 +3095,7 @@ def reset_filter_values(owner_id):
     for field_name in selectbox_fields:
         st.session_state[filter_selectbox_key(owner_id, field_name)] = None
         st.session_state[filter_widget_load_version_key(owner_id, field_name)] = st.session_state[filter_load_version_key(owner_id)]
+    _bd_reset_search_options(owner_id, 'first')
 
 
 
@@ -3106,6 +3107,7 @@ def reset_second_filter_values(owner_id):
     for field_name in selectbox_fields:
         st.session_state[second_filter_selectbox_key(owner_id, field_name)] = None
         st.session_state[second_filter_widget_load_version_key(owner_id, field_name)] = st.session_state[second_filter_load_version_key(owner_id)]
+    _bd_reset_search_options(owner_id, 'second')
 
 
 
@@ -5617,7 +5619,7 @@ def render_checklist_editor(entry, owner_id, horses, horse_owners, jockeys, trai
         return ids.index(entry_id) if entry_id in ids else 0
     existing_date = parse_race_date(entry.get('date_of_race')) or date.today()
     existing_previous_race_date = parse_race_date(entry.get('previous_race_date'))
-    _rf_venue_editor_loader(owner_id, entry)
+    _bd_editor_template_loaders(owner_id, entry)
     with st.form(f"edit_checklist_form_{entry['id']}"):
         edit_horse_idx, cru_new_horse_id = _crf_reference('Horse', owner_id, entry['id'], 'horse_id', horse_options, horse_ids, entry.get('horse_id'))
         edit_horse_owner_idx, cru_new_horse_owner_id = _crf_reference('Horse Owner', owner_id, entry['id'], 'horse_owner_id', horse_owner_options, horse_owner_ids, entry.get('horse_owner_id'))
@@ -5916,9 +5918,16 @@ def render_second_filter_section(owner_id, first_filtered_checklists, horse_ids,
         st.checkbox('Second Filter: Apply Days Since Last Race Filter', key=second_filter_key(owner_id, 'enable_interval_days_filter'))
         second_filter_interval_days_from = _review_stable_numeric_filter_input(st.number_input, owner_id, 'Second Filter From Days Since Last Race', min_value=0, max_value=9999, step=1, key=second_filter_key(owner_id, 'interval_days_from'), disabled=not st.session_state.get(second_filter_key(owner_id, 'enable_interval_days_filter'), False))
         second_filter_interval_days_to = _review_stable_numeric_filter_input(st.number_input, owner_id, 'Second Filter To Days Since Last Race', min_value=0, max_value=9999, step=1, key=second_filter_key(owner_id, 'interval_days_to'), disabled=not st.session_state.get(second_filter_key(owner_id, 'enable_interval_days_filter'), False))
-        second_filter_enable_weight_change_filter = st.checkbox('Apply Second Weight Change Filter', key=second_filter_key(owner_id, 'enable_weight_change_filter'), help='Check to apply the From/To weight-change range. Unchecked means weight change is ignored.')
+        with st.container(key='bd_side_second_weight_change'):
+            _bd_side_by_side_css()
+            _bd_columns_second_weight_change = st.columns(2)
+            with _bd_columns_second_weight_change[0]:
+                second_filter_enable_weight_change_filter = st.checkbox('Apply Second Weight Change Filter', key=second_filter_key(owner_id, 'enable_weight_change_filter'), help='Check to apply the From/To weight-change range. Unchecked means weight change is ignored.')
+            with _bd_columns_second_weight_change[1]:
+                _bd_exact_checkbox(owner_id, 'second_weight_change')
         second_filter_weight_change_from = _review_stable_numeric_filter_input(st.number_input, owner_id, 'Second Filter From Weight Change (kg)', min_value=-999.9, max_value=999.9, step=0.1, key=second_filter_key(owner_id, 'weight_change_from'), disabled=not second_filter_enable_weight_change_filter)
-        second_filter_weight_change_to = _review_stable_numeric_filter_input(st.number_input, owner_id, 'Second Filter To Weight Change (kg)', min_value=-999.9, max_value=999.9, step=0.1, key=second_filter_key(owner_id, 'weight_change_to'), disabled=not second_filter_enable_weight_change_filter)
+        second_filter_weight_change_to = _review_stable_numeric_filter_input(st.number_input, owner_id, 'Second Filter To Weight Change (kg)', min_value=-999.9, max_value=999.9, step=0.1, key=second_filter_key(owner_id, 'weight_change_to'), disabled=(not second_filter_enable_weight_change_filter) or _bd_exact_checked(owner_id, 'second_weight_change'))
+        second_filter_weight_change_to = _bd_exact_value(owner_id, 'second_weight_change', second_filter_weight_change_from, second_filter_weight_change_to)
         second_filter_date_from = st.date_input('Second Filter From Date', key=second_filter_key(owner_id, 'date_from'))
         second_filter_date_to = st.date_input('Second Filter To Date', key=second_filter_key(owner_id, 'date_to'))
         second_filter_places = st.multiselect('Second Filter by Finished Place (着順)', [str(i) for i in range(1, 19)], help='Example: Select 1, 2, 3 for top-three results.', key=second_filter_key(owner_id, 'places'))
@@ -6649,9 +6658,16 @@ def render_checklist_review_page():
             st.checkbox('Apply Days Since Last Race Filter', key=saved_filter_key(owner_id, 'enable_interval_days_filter'))
             filter_interval_days_from = _review_stable_numeric_filter_input(st.number_input, owner_id, 'From Days Since Last Race', min_value=0, max_value=9999, step=1, help='0 includes records with no previous race date. Use 1 or more to require a calculated interval.', key=saved_filter_key(owner_id, 'interval_days_from'), disabled=not st.session_state.get(saved_filter_key(owner_id, 'enable_interval_days_filter'), False))
             filter_interval_days_to = _review_stable_numeric_filter_input(st.number_input, owner_id, 'To Days Since Last Race', min_value=0, max_value=9999, step=1, key=saved_filter_key(owner_id, 'interval_days_to'), disabled=not st.session_state.get(saved_filter_key(owner_id, 'enable_interval_days_filter'), False))
-            filter_enable_weight_change_filter = st.checkbox('Apply Weight Change Filter', key=saved_filter_key(owner_id, 'enable_weight_change_filter'), help='Check to apply the From/To weight-change range. Unchecked means weight change is ignored.')
+            with st.container(key='bd_side_first_weight_change'):
+                _bd_side_by_side_css()
+                _bd_columns_first_weight_change = st.columns(2)
+                with _bd_columns_first_weight_change[0]:
+                    filter_enable_weight_change_filter = st.checkbox('Apply Weight Change Filter', key=saved_filter_key(owner_id, 'enable_weight_change_filter'), help='Check to apply the From/To weight-change range. Unchecked means weight change is ignored.')
+                with _bd_columns_first_weight_change[1]:
+                    _bd_exact_checkbox(owner_id, 'first_weight_change')
             filter_weight_change_from = _review_stable_numeric_filter_input(st.number_input, owner_id, 'From Weight Change (kg)', min_value=-999.9, max_value=999.9, step=0.1, help='Negative values represent weight loss. Positive values are entered without a + sign.', key=saved_filter_key(owner_id, 'weight_change_from'), disabled=not filter_enable_weight_change_filter)
-            filter_weight_change_to = _review_stable_numeric_filter_input(st.number_input, owner_id, 'To Weight Change (kg)', min_value=-999.9, max_value=999.9, step=0.1, key=saved_filter_key(owner_id, 'weight_change_to'), disabled=not filter_enable_weight_change_filter)
+            filter_weight_change_to = _review_stable_numeric_filter_input(st.number_input, owner_id, 'To Weight Change (kg)', min_value=-999.9, max_value=999.9, step=0.1, key=saved_filter_key(owner_id, 'weight_change_to'), disabled=(not filter_enable_weight_change_filter) or _bd_exact_checked(owner_id, 'first_weight_change'))
+            filter_weight_change_to = _bd_exact_value(owner_id, 'first_weight_change', filter_weight_change_from, filter_weight_change_to)
             filter_date_from = st.date_input('From Date', key=saved_filter_key(owner_id, 'date_from'))
             filter_date_to = st.date_input('To Date', key=saved_filter_key(owner_id, 'date_to'))
             filter_places = st.multiselect('Filter by Finished Place (着順)', [str(i) for i in range(1, 19)], help='Example: Select 1, 2, 3 for top-three results.', key=saved_filter_key(owner_id, 'places'))
@@ -9627,53 +9643,61 @@ def _bd_review_filter_controls(owner_id):
     st.markdown("**Days Since Horse Birthday (on race day)**")
     exact = _bd_exact_checkbox(owner_id, "birthday_days")
     minimum = st.number_input("From Days Since Birthday", min_value=0, max_value=36500, value=None, step=1,
-                              placeholder="", key=state["from"][0])
+                              placeholder="Example: 567", key=state["from"][0])
     maximum = st.number_input("To Days Since Birthday", min_value=0, max_value=36500, value=None, step=1,
-                              placeholder="", key=state["to"][0], disabled=exact)
+                              placeholder="Example: 765", key=state["to"][0], disabled=exact)
     st.session_state[state["from"][1]] = minimum
     st.session_state[state["to"][1]] = maximum
     st.session_state[state["exact"][1]] = exact
     summary = st.session_state.get(f"bd_age_summary_{owner_id}")
-    if summary is None:
-        return
-    matched, total, unknown, active = summary
-    if active:
+    if summary is not None and summary[3]:
+        matched, total, unknown, _ = summary
         st.caption(f"{matched} of {total} checklists match. {unknown} without a usable birthday are excluded. "
                    "This range applies to the first and second filter.")
     else:
-        st.caption(f"{total - unknown} of {total} checklists have a birthday-based age. "
-                   "Leave both fields empty to show all checklists.")
+        st.caption("Leave both fields empty to show all checklists.")
+
 
 
 def _bd_review_checklists(owner_id, checklists, show_controls=True):
-    birthdays = _bd_map(owner_id)
-    enriched = []
-    for entry in checklists:
-        item = dict(entry)
-        born = birthdays.get(item.get("horse_id"))
-        item["horse_birthday"] = born.isoformat() if born else ""
-        item["horse_age_days"] = _bd_days(born, item.get("date_of_race"))
-        enriched.append(item)
     if show_controls:
         with st.expander("🎂 Days since horse birthday (on race day)", expanded=True):
             _bd_review_filter_controls(owner_id)
     minimum, maximum = _bd_age_range(owner_id)
-    unknown = sum(1 for item in enriched if item["horse_age_days"] is None)
+    total = len(checklists)
+    summary_key = f"bd_age_summary_{owner_id}"
     if minimum is None and maximum is None:
-        st.session_state[f"bd_age_summary_{owner_id}"] = (len(enriched), len(enriched), unknown, False)
-        return enriched
+        st.session_state[summary_key] = (total, total, 0, False)
+        return checklists
     if minimum is not None and maximum is not None and minimum > maximum:
         st.warning("Days since birthday: From is greater than To, so no checklist can match.")
-        st.session_state[f"bd_age_summary_{owner_id}"] = (0, len(enriched), unknown, True)
+        st.session_state[summary_key] = (0, total, 0, True)
         return []
-    matched = [
-        item for item in enriched
-        if item["horse_age_days"] is not None
-        and (minimum is None or item["horse_age_days"] >= minimum)
-        and (maximum is None or item["horse_age_days"] <= maximum)
-    ]
-    st.session_state[f"bd_age_summary_{owner_id}"] = (len(matched), len(enriched), unknown, True)
+    birthdays = _bd_birthday_map_cached(owner_id)
+    low = minimum if minimum is not None else 0
+    high = maximum if maximum is not None else 10 ** 9
+    parsed = {}
+    matched = []
+    unknown = 0
+    born_for = birthdays.get
+    for item in checklists:
+        born = born_for(item.get("horse_id"))
+        if born is None:
+            unknown += 1
+            continue
+        raw = item.get("date_of_race")
+        if raw in parsed:
+            race = parsed[raw]
+        else:
+            race = parsed[raw] = _bd_parse(raw)
+        if race is None or race < born:
+            unknown += 1
+            continue
+        if low <= (race - born).days <= high:
+            matched.append(item)
+    st.session_state[summary_key] = (len(matched), total, unknown, True)
     return matched
+
 
 
 
@@ -9954,6 +9978,181 @@ class _BdTemplateStreamlit:
 
 def _bd_template_streamlit(real):
     return real if isinstance(real, _BdTemplateStreamlit) else _BdTemplateStreamlit(real)
+
+
+# BIRTHDAY_SEARCH_PERFORMANCE_V1
+def _bd_birthday_map_cached(owner_id):
+    from contextlib import closing
+    with closing(_bd_connect()) as conn:
+        stamp = tuple(conn.execute(
+            "SELECT COUNT(*), COALESCE(MAX(updated_at), ''), COALESCE(SUM(CAST(REPLACE(birthday, '-', '') AS INTEGER)), 0) "
+            "FROM horse_birthdays WHERE owner_id = ?", (owner_id,)).fetchone())
+    key = f"bd_map_cache_{owner_id}"
+    cached = st.session_state.get(key)
+    if cached is not None and cached[0] == stamp:
+        return cached[1]
+    mapping = _bd_map(owner_id)
+    st.session_state[key] = (stamp, mapping)
+    return mapping
+
+
+def _bd_reset_search_options(owner_id, scope):
+    names = [f"{scope}_{field}" for field in ("bracket", "horse", "weight", "weight_change")]
+    if scope == "first":
+        names.append("birthday_days")
+    for name in names:
+        try:
+            st.session_state[_bd_exact_key(owner_id, name)] = False
+        except Exception:
+            pass
+    if scope == "first":
+        for widget, stored in _bd_age_state(owner_id).values():
+            st.session_state[stored] = None
+            try:
+                st.session_state[widget] = False if "exact" in widget else None
+            except Exception:
+                pass
+        st.session_state.pop(f"bd_age_summary_{owner_id}", None)
+
+
+# EDITOR_TEMPLATE_LOADERS_V1
+_BD_HT_TARGETS = {
+    "horse_id": ("horse", "horse_name"),
+    "horse_owner_id": ("horse_owner", "horse_owner_name"),
+    "breeding_farm_id": ("breeding_farm", "breeding_farm_name"),
+    "stallion_id": ("stallion", "stallion_name"),
+    "broodmare_sire_id": ("stallion", "stallion_name"),
+    "trainer_id": ("trainer", "trainer_name"),
+}
+
+
+def _bd_ht_field(column):
+    name = str(column).casefold()
+    if name in ("id", "owner_id") or name.endswith("_at"):
+        return None
+    if "broodmare" in name or "dam_sire" in name:
+        return "broodmare_sire_id"
+    if "breeding" in name or "farm" in name:
+        return "breeding_farm_id"
+    if "trainer" in name:
+        return "trainer_id"
+    if "stallion" in name:
+        return "stallion_id"
+    if "horse" in name and "owner" in name:
+        return "horse_owner_id"
+    if name in ("horse", "horse_id", "horse_name"):
+        return "horse_id"
+    if "owner" in name:
+        return "horse_owner_id"
+    return None
+
+
+def _bd_ht_discover(conn):
+    best = None
+    for (table,) in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'").fetchall():
+        lowered = table.casefold()
+        if "horse" not in lowered or "template" not in lowered or "race" in lowered:
+            continue
+        columns = [row[1] for row in conn.execute(f'PRAGMA table_info("{table}")').fetchall()]
+        mapping = {}
+        for column in columns:
+            field = _bd_ht_field(column)
+            if field and field not in mapping:
+                mapping[field] = column
+        if "horse_id" in mapping and (best is None or len(mapping) > len(best[2])):
+            label = next((c for c in columns if c.casefold() in ("template_name", "name", "title", "label")), None)
+            best = (table, "owner_id" if "owner_id" in columns else None, mapping, label)
+    return best
+
+
+def _bd_ht_templates(owner_id):
+    from contextlib import closing
+    with closing(get_db_connection()) as conn:
+        found = _bd_ht_discover(conn)
+        if found is None:
+            return None, []
+        table, owner_column, mapping, label_column = found
+        sql = f'SELECT * FROM "{table}"'
+        params = ()
+        if owner_column:
+            sql += f' WHERE "{owner_column}" = ?'
+            params = (owner_id,)
+        rows = [dict(row) for row in conn.execute(sql, params).fetchall()]
+    names = {}
+    for field, (kind, name_column) in _BD_HT_TARGETS.items():
+        if kind not in names:
+            names[kind] = {item["id"]: str(item[name_column]).strip() for item in get_template_items(kind, owner_id)}
+    templates = []
+    for row in rows:
+        resolved = {}
+        for field, column in mapping.items():
+            value = row.get(column)
+            kind = _BD_HT_TARGETS[field][0]
+            if value is None or value == "":
+                continue
+            if str(column).casefold().endswith("_id") or isinstance(value, int):
+                resolved[field] = names.get(kind, {}).get(value)
+            else:
+                resolved[field] = str(value).strip()
+        resolved = {field: name for field, name in resolved.items() if name}
+        if "horse_id" not in resolved:
+            continue
+        title = str(row.get(label_column) or "").strip() if label_column else ""
+        label = title or resolved["horse_id"]
+        extras = [resolved[f] for f in ("trainer_id", "horse_owner_id") if f in resolved]
+        if extras:
+            label += " — " + ", ".join(extras)
+        templates.append({"id": row.get("id", len(templates)), "label": label, "values": resolved})
+    return table, templates
+
+
+def _bd_horse_template_load(owner_id, entry_id, label_by_id_key):
+    flash = f"bd_editor_tpl_notice_{owner_id}_{entry_id}"
+    try:
+        _, templates = _bd_ht_templates(owner_id)
+        chosen = st.session_state.get(label_by_id_key)
+        template = next((t for t in templates if t["id"] == chosen), None)
+        if template is None:
+            raise ValueError("The horse template is unavailable. Select it again.")
+        for field, name in template["values"].items():
+            st.session_state[_crf_key(owner_id, entry_id, field)] = name
+        st.session_state[flash] = f"Loaded horse template: {template['label']}. Click Update Checklist to save."
+    except Exception as error:
+        st.session_state[flash] = f"Could not load the horse template: {error}"
+
+
+def _bd_horse_template_loader(owner_id, entry):
+    entry_id = entry["id"]
+    notice = st.session_state.pop(f"bd_editor_tpl_notice_{owner_id}_{entry_id}", None)
+    if notice:
+        st.info(notice)
+    table, templates = _bd_ht_templates(owner_id)
+    with st.expander("Load Horse Template into This Checklist", expanded=False):
+        if table is None:
+            st.info("The horse template storage was not recognized in the database.")
+            return
+        if not templates:
+            st.info("Create a horse template first.")
+            return
+        choice_key = f"bd_editor_tpl_choice_{owner_id}_{entry_id}"
+        st.selectbox("Horse template", [t["id"] for t in templates], index=None, key=choice_key,
+                     format_func=lambda value: next((t["label"] for t in templates if t["id"] == value), str(value)),
+                     placeholder="Select a horse template")
+        st.caption("Fills horse, owner, breeding farm, stallion, broodmare sire and trainer. Nothing is saved until you click Update Checklist.")
+        st.button("Load into Checklist Editor", key=f"bd_editor_tpl_load_{owner_id}_{entry_id}",
+                  disabled=st.session_state.get(choice_key) is None,
+                  on_click=_bd_horse_template_load, args=(owner_id, entry_id, choice_key))
+
+
+def _bd_editor_template_loaders(owner_id, entry):
+    toggle = f"bd_editor_tpl_toggle_{owner_id}_{entry['id']}"
+    if not st.checkbox("Use a horse template or race template", key=toggle,
+                       help="Loads template values into this editor. Nothing is saved until you click Update Checklist."):
+        return
+    _bd_horse_template_loader(owner_id, entry)
+    race_loader = globals().get("_rf_venue_editor_loader")
+    if callable(race_loader):
+        race_loader(owner_id, entry)
 
 
 def main():
