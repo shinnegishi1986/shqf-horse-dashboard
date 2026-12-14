@@ -2584,7 +2584,7 @@ def init_db():
     cursor.execute('\n        CREATE TABLE IF NOT EXISTS saved_filters (\n            id INTEGER PRIMARY KEY AUTOINCREMENT,\n            owner_id INTEGER NOT NULL,\n            title TEXT NOT NULL,\n            filter_data TEXT NOT NULL,\n            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,\n            UNIQUE(owner_id, title),\n            FOREIGN KEY(owner_id) REFERENCES users(id)\n        )\n    ')
     cursor.execute('PRAGMA table_info(checklists)')
     existing_columns = {row['name'] for row in cursor.fetchall()}
-    required_columns = {'horse_owner_id': 'INTEGER', 'jockey_id': 'INTEGER', 'previous_jockey_id': 'INTEGER', 'trainer_id': 'INTEGER', 'breeding_farm_id': 'INTEGER', 'stallion_id': 'INTEGER', 'broodmare_sire_id': 'INTEGER', 'venue_id': 'INTEGER', 'previous_venue_id': 'INTEGER', 'race_name_id': 'INTEGER', 'distance': 'INTEGER', 'previous_distance': 'INTEGER', 'previous_race_date': 'TEXT', 'interval_days': 'INTEGER', 'weight_change': 'REAL', 'date_of_race': 'TEXT', 'memo': 'TEXT', 'finished_place': 'TEXT', 'checklist': 'TEXT', 'program_number': 'INTEGER', 'number_of_horses': 'INTEGER', 'odds': 'REAL', 'prize': 'REAL', 'bracket_number': 'INTEGER', 'horse_number': 'INTEGER', 'horse_weight': 'REAL'}
+    required_columns = {'horse_owner_id': 'INTEGER', 'jockey_id': 'INTEGER', 'previous_jockey_id': 'INTEGER', 'trainer_id': 'INTEGER', 'breeding_farm_id': 'INTEGER', 'stallion_id': 'INTEGER', 'broodmare_sire_id': 'INTEGER', 'venue_id': 'INTEGER', 'previous_venue_id': 'INTEGER', 'race_name_id': 'INTEGER', 'distance': 'INTEGER', 'previous_distance': 'INTEGER', 'previous_race_date': 'TEXT', 'interval_days': 'INTEGER', 'weight_change': 'REAL', 'date_of_race': 'TEXT', 'memo': 'TEXT', 'finished_place': 'TEXT', 'checklist': 'TEXT', 'program_number': 'INTEGER', 'number_of_horses': 'INTEGER', 'odds': 'REAL', 'prize': 'REAL', 'bracket_number': 'INTEGER', 'horse_number': 'INTEGER', 'horse_weight': 'REAL', 'previous_horse_weight': 'REAL'}
     for column_name, column_type in required_columns.items():
         if column_name not in existing_columns:
             cursor.execute(f'ALTER TABLE checklists ADD COLUMN {column_name} {column_type}')
@@ -4958,7 +4958,7 @@ def render_race_checklist_page():
             st.caption('Days Since Last Race: Enter a previous race date to calculate.')
         else:
             st.info(f'Days Since Last Race: {interval_days_preview} day(s)')
-        weight_change = st.number_input('Weight Change (kg) (optional)', min_value=-999.9, max_value=999.9, value=0.0, step=0.1, help='Enter a negative value for weight loss. For weight gain, enter the number without a + sign. 0 is saved as 0 when this field is used.', key=registration_key('weight_change'))
+        weight_change = st.number_input('Weight Change (kg) (optional)', min_value=-999.9, max_value=999.9, value=0.0, step=0.1, help='Enter a negative value for weight loss. For weight gain, enter the number without a + sign. 0 is saved as 0 when this field is used.', key=registration_key('weight_change'), on_change=_pw_link, args=(registration_key('horse_weight'), registration_key('previous_horse_weight'), registration_key('weight_change'), 'change'))
         memo = st.text_area('Memo (optional)', key=registration_key('memo'))
         finished_place = st.text_input('Finished Place (optional)', key=registration_key('finished_place'))
         col1, col2 = st.columns(2)
@@ -4970,7 +4970,8 @@ def render_race_checklist_page():
         with col2:
             bracket_number = st.number_input('Bracket Number (optional) (枠番)', min_value=0, max_value=8, value=0, key=registration_key('bracket_number'))
             horse_number = st.number_input('Horse Number (optional) (馬番)', min_value=0, max_value=18, value=0, key=registration_key('horse_number'))
-            horse_weight = st.number_input('Horse Weight (optional) (馬体重 kg)', min_value=0.0, max_value=999.9, value=0.0, step=0.1, key=registration_key('horse_weight'))
+            horse_weight = st.number_input('Horse Weight (optional) (馬体重 kg)', min_value=0.0, max_value=999.9, value=0.0, step=0.1, key=registration_key('horse_weight'), on_change=_pw_link, args=(registration_key('horse_weight'), registration_key('previous_horse_weight'), registration_key('weight_change'), 'weight'))
+            previous_horse_weight = _pw_race_previous_input(registration_key)
         st.write('Check the criteria that apply for this race (optional):')
         checklist_data = {}
         for criterion in criteria:
@@ -5643,7 +5644,7 @@ def render_checklist_editor(entry, owner_id, horses, horse_owners, jockeys, trai
         else:
             st.info(f'Days Since Last Race: {edit_interval_days_preview} day(s)')
         edit_birthday = _bd_editor_birthday_input(owner_id, entry, edit_date)
-        edit_weight_change = st.number_input('Weight Change (kg) (optional)', min_value=-999.9, max_value=999.9, value=float(entry.get('weight_change') or 0.0), step=0.1, help='Enter a negative value for weight loss. For weight gain, enter the number without a + sign.')
+        edit_weight_change = st.number_input('Weight Change (kg) (optional)', min_value=-999.9, max_value=999.9, value=float(entry.get('weight_change') or 0.0), step=0.1, help='Enter a negative value for weight loss. For weight gain, enter the number without a + sign.', key=_pw_editor_keys(owner_id, entry['id'])['change'])
         edit_memo = st.text_area('Memo', value=entry.get('memo') or '')
         edit_finished_place = st.text_input('Finished Place', value=entry.get('finished_place') or '')
         col1, col2 = st.columns(2)
@@ -5655,7 +5656,8 @@ def render_checklist_editor(entry, owner_id, horses, horse_owners, jockeys, trai
         with col2:
             edit_bracket_number = st.number_input('Bracket Number (枠番)', min_value=0, max_value=8, value=int(entry.get('bracket_number') or 0))
             edit_horse_number = st.number_input('Horse Number (馬番)', min_value=0, max_value=18, value=int(entry.get('horse_number') or 0))
-            edit_horse_weight = st.number_input('Horse Weight (kg)', min_value=0.0, max_value=999.9, value=float(entry.get('horse_weight') or 0.0), step=0.1)
+            edit_horse_weight = st.number_input('Horse Weight (kg)', min_value=0.0, max_value=999.9, value=float(entry.get('horse_weight') or 0.0), step=0.1, key=_pw_editor_keys(owner_id, entry['id'])['weight'])
+            edit_previous_weight = _pw_editor_previous_input(owner_id, entry)
             clear_stored_horse_weight = st.checkbox('Clear stored horse weight', value=False, key=f"review_clear_horse_weight_{owner_id}_{entry['id']}", help='Leave unchecked to preserve the stored weight when the weight input is empty or zero.')
         st.write('Checklist criteria:')
         edit_checklist_data = {}
@@ -5674,9 +5676,11 @@ def render_checklist_editor(entry, owner_id, horses, horse_owners, jockeys, trai
         if edit_birthday is not None and edit_birthday > edit_date:
             st.error('Horse birthday cannot be after the race date.')
             return
+        edit_previous_weight, edit_weight_change = _pw_resolve(edit_horse_weight, edit_previous_weight, edit_weight_change)
         _review_update_filter_snapshot = _capture_review_update_filter_state(owner_id)
         success, message = update_checklist(checklist_id=entry['id'], owner_id=owner_id, horse_id=get_selected_id(horse_ids, edit_horse_idx), horse_owner_id=get_selected_id(horse_owner_ids, edit_horse_owner_idx), jockey_id=get_selected_id(jockey_ids, edit_jockey_idx), previous_jockey_id=get_selected_id(jockey_ids, edit_previous_jockey_idx), trainer_id=get_selected_id(trainer_ids, edit_trainer_idx), breeding_farm_id=get_selected_id(breeding_farm_ids, edit_breeding_farm_idx), stallion_id=get_selected_id(stallion_ids, edit_stallion_idx), broodmare_sire_id=get_selected_id(stallion_ids, edit_broodmare_sire_idx), venue_id=get_selected_id(venue_ids, edit_venue_idx), previous_venue_id=get_selected_id(venue_ids, edit_previous_venue_idx), race_name_id=get_selected_id(race_ids, edit_race_idx), distance=to_optional_int(edit_distance), previous_distance=to_optional_int(edit_previous_distance), date_of_race=normalized_edit_date, previous_race_date=normalized_edit_previous_race_date, weight_change=to_optional_signed_float(edit_weight_change), memo=clean_text(edit_memo), finished_place=clean_text(edit_finished_place), program_number=to_optional_int(edit_program_number), number_of_horses=to_optional_int(edit_number_of_horses), odds=to_optional_float(edit_odds), prize=to_optional_float(edit_prize), checklist_data=edit_checklist_data if any(edit_checklist_data.values()) else None, bracket_number=to_optional_int(edit_bracket_number), horse_number=to_optional_int(edit_horse_number), horse_weight=_review_editor_weight_value(edit_horse_weight, entry.get('horse_weight'), clear_stored_horse_weight), race_class_id=rf_editor_class_id, _review_new_references={'horse_id': cru_new_horse_id, 'horse_owner_id': cru_new_horse_owner_id, 'jockey_id': cru_new_jockey_id, 'previous_jockey_id': cru_new_previous_jockey_id, 'trainer_id': cru_new_trainer_id, 'breeding_farm_id': cru_new_breeding_farm_id, 'stallion_id': cru_new_stallion_id, 'broodmare_sire_id': cru_new_broodmare_sire_id, 'venue_id': cru_new_venue_id, 'previous_venue_id': cru_new_previous_venue_id, 'race_name_id': cru_new_race_name_id, 'race_class_id': cru_new_race_class_id})
         if success:
+            _pw_save(owner_id, entry['id'], edit_previous_weight)
             _bd_editor_save_birthday(owner_id, entry['id'], edit_birthday)
             st.success(message)
             _queue_review_update_filter_restore(owner_id, _review_update_filter_snapshot)
@@ -5914,12 +5918,26 @@ def render_second_filter_section(owner_id, first_filtered_checklists, horse_ids,
     with right_col:
         second_filter_criteria = st.multiselect('Second Filter by Criteria', [criterion['criteria_name'] for criterion in criteria], key=second_filter_key(owner_id, 'criteria'))
         second_criteria_mode = st.radio('Second Filter criteria match mode', ['AND', 'OR', 'NOT matched by criteria'], horizontal=True, key=second_filter_key(owner_id, 'criteria_mode'))
-        st.checkbox('Second Filter: Apply Distance Filter', key=second_filter_key(owner_id, 'enable_distance_filter'))
+        with st.container(key='bd_side_second_distance'):
+            _bd_side_by_side_css()
+            _bd_columns_second_distance = st.columns(2)
+            with _bd_columns_second_distance[0]:
+                st.checkbox('Second Filter: Apply Distance Filter', key=second_filter_key(owner_id, 'enable_distance_filter'))
+            with _bd_columns_second_distance[1]:
+                _bd_exact_checkbox(owner_id, 'second_distance')
         second_filter_distance_from = _review_stable_numeric_filter_input(st.number_input, owner_id, 'Second Filter From Distance (meters)', min_value=0, max_value=5000, step=100, key=second_filter_key(owner_id, 'distance_from'), disabled=not st.session_state.get(second_filter_key(owner_id, 'enable_distance_filter'), False))
-        second_filter_distance_to = _review_stable_numeric_filter_input(st.number_input, owner_id, 'Second Filter To Distance (meters)', min_value=0, max_value=5000, step=100, key=second_filter_key(owner_id, 'distance_to'), disabled=not st.session_state.get(second_filter_key(owner_id, 'enable_distance_filter'), False))
-        st.checkbox('Second Filter: Apply Previous Distance Filter', key=second_filter_key(owner_id, 'enable_previous_distance_filter'))
+        second_filter_distance_to = _review_stable_numeric_filter_input(st.number_input, owner_id, 'Second Filter To Distance (meters)', min_value=0, max_value=5000, step=100, key=second_filter_key(owner_id, 'distance_to'), disabled=(not st.session_state.get(second_filter_key(owner_id, 'enable_distance_filter'), False)) or _bd_exact_checked(owner_id, 'second_distance'))
+        second_filter_distance_to = _bd_exact_value(owner_id, 'second_distance', second_filter_distance_from, second_filter_distance_to)
+        with st.container(key='bd_side_second_previous_distance'):
+            _bd_side_by_side_css()
+            _bd_columns_second_previous_distance = st.columns(2)
+            with _bd_columns_second_previous_distance[0]:
+                st.checkbox('Second Filter: Apply Previous Distance Filter', key=second_filter_key(owner_id, 'enable_previous_distance_filter'))
+            with _bd_columns_second_previous_distance[1]:
+                _bd_exact_checkbox(owner_id, 'second_previous_distance')
         second_filter_previous_distance_from = _review_stable_numeric_filter_input(st.number_input, owner_id, 'Second Filter From Previous Distance (meters)', min_value=0, max_value=5000, step=100, key=second_filter_key(owner_id, 'previous_distance_from'), disabled=not st.session_state.get(second_filter_key(owner_id, 'enable_previous_distance_filter'), False))
-        second_filter_previous_distance_to = _review_stable_numeric_filter_input(st.number_input, owner_id, 'Second Filter To Previous Distance (meters)', min_value=0, max_value=5000, step=100, key=second_filter_key(owner_id, 'previous_distance_to'), disabled=not st.session_state.get(second_filter_key(owner_id, 'enable_previous_distance_filter'), False))
+        second_filter_previous_distance_to = _review_stable_numeric_filter_input(st.number_input, owner_id, 'Second Filter To Previous Distance (meters)', min_value=0, max_value=5000, step=100, key=second_filter_key(owner_id, 'previous_distance_to'), disabled=(not st.session_state.get(second_filter_key(owner_id, 'enable_previous_distance_filter'), False)) or _bd_exact_checked(owner_id, 'second_previous_distance'))
+        second_filter_previous_distance_to = _bd_exact_value(owner_id, 'second_previous_distance', second_filter_previous_distance_from, second_filter_previous_distance_to)
         st.checkbox('Second Filter: Apply Days Since Last Race Filter', key=second_filter_key(owner_id, 'enable_interval_days_filter'))
         second_filter_interval_days_from = _review_stable_numeric_filter_input(st.number_input, owner_id, 'Second Filter From Days Since Last Race', min_value=0, max_value=9999, step=1, key=second_filter_key(owner_id, 'interval_days_from'), disabled=not st.session_state.get(second_filter_key(owner_id, 'enable_interval_days_filter'), False))
         second_filter_interval_days_to = _review_stable_numeric_filter_input(st.number_input, owner_id, 'Second Filter To Days Since Last Race', min_value=0, max_value=9999, step=1, key=second_filter_key(owner_id, 'interval_days_to'), disabled=not st.session_state.get(second_filter_key(owner_id, 'enable_interval_days_filter'), False))
@@ -6529,7 +6547,7 @@ def render_checklist_review_page():
     _current_review_filter_place_panel()
     _rf_loader(owner_id, 'review')
     _review_show_numeric_filter_repair_notice(owner_id)
-    checklists = _bd_review_checklists(owner_id, get_user_checklists(owner_id), show_controls=False)
+    checklists = _pw_review_checklists(owner_id, _bd_review_checklists(owner_id, get_user_checklists(owner_id), show_controls=False))
     horses = get_user_horses(owner_id)
     horse_owners = get_user_horse_owners(owner_id)
     jockeys = get_user_jockeys(owner_id)
@@ -6651,15 +6669,30 @@ def render_checklist_review_page():
             filter_prize_from = _review_stable_numeric_filter_input(st.number_input, owner_id, 'From Prize (¥)', min_value=0.0, max_value=1000000000.0, step=1000.0, key=saved_filter_key(owner_id, 'prize_from'))
             filter_prize_to = _review_stable_numeric_filter_input(st.number_input, owner_id, 'To Prize (¥)', min_value=0.0, max_value=1000000000.0, step=1000.0, key=saved_filter_key(owner_id, 'prize_to'))
             _bd_review_filter_controls(owner_id)
+            _pw_review_filter_controls(owner_id)
         with right_col:
             filter_criteria = st.multiselect('Filter by Criteria', [criterion['criteria_name'] for criterion in criteria], key=saved_filter_key(owner_id, 'criteria'))
             criteria_mode = st.radio('Criteria match mode', ['AND', 'OR', 'NOT matched by criteria'], horizontal=True, key=saved_filter_key(owner_id, 'criteria_mode'))
-            st.checkbox('Apply Distance Filter', key=saved_filter_key(owner_id, 'enable_distance_filter'))
+            with st.container(key='bd_side_first_distance'):
+                _bd_side_by_side_css()
+                _bd_columns_first_distance = st.columns(2)
+                with _bd_columns_first_distance[0]:
+                    st.checkbox('Apply Distance Filter', key=saved_filter_key(owner_id, 'enable_distance_filter'))
+                with _bd_columns_first_distance[1]:
+                    _bd_exact_checkbox(owner_id, 'first_distance')
             filter_distance_from = _review_stable_numeric_filter_input(st.number_input, owner_id, 'From Distance (meters)', min_value=0, max_value=5000, step=100, key=saved_filter_key(owner_id, 'distance_from'), disabled=not st.session_state.get(saved_filter_key(owner_id, 'enable_distance_filter'), False))
-            filter_distance_to = _review_stable_numeric_filter_input(st.number_input, owner_id, 'To Distance (meters)', min_value=0, max_value=5000, step=100, key=saved_filter_key(owner_id, 'distance_to'), disabled=not st.session_state.get(saved_filter_key(owner_id, 'enable_distance_filter'), False))
-            st.checkbox('Apply Previous Distance Filter', key=saved_filter_key(owner_id, 'enable_previous_distance_filter'))
+            filter_distance_to = _review_stable_numeric_filter_input(st.number_input, owner_id, 'To Distance (meters)', min_value=0, max_value=5000, step=100, key=saved_filter_key(owner_id, 'distance_to'), disabled=(not st.session_state.get(saved_filter_key(owner_id, 'enable_distance_filter'), False)) or _bd_exact_checked(owner_id, 'first_distance'))
+            filter_distance_to = _bd_exact_value(owner_id, 'first_distance', filter_distance_from, filter_distance_to)
+            with st.container(key='bd_side_first_previous_distance'):
+                _bd_side_by_side_css()
+                _bd_columns_first_previous_distance = st.columns(2)
+                with _bd_columns_first_previous_distance[0]:
+                    st.checkbox('Apply Previous Distance Filter', key=saved_filter_key(owner_id, 'enable_previous_distance_filter'))
+                with _bd_columns_first_previous_distance[1]:
+                    _bd_exact_checkbox(owner_id, 'first_previous_distance')
             filter_previous_distance_from = _review_stable_numeric_filter_input(st.number_input, owner_id, 'From Previous Distance (meters)', min_value=0, max_value=5000, step=100, help='0 includes records with no previous distance. Use 1 or more to require a previous distance.', key=saved_filter_key(owner_id, 'previous_distance_from'), disabled=not st.session_state.get(saved_filter_key(owner_id, 'enable_previous_distance_filter'), False))
-            filter_previous_distance_to = _review_stable_numeric_filter_input(st.number_input, owner_id, 'To Previous Distance (meters)', min_value=0, max_value=5000, step=100, key=saved_filter_key(owner_id, 'previous_distance_to'), disabled=not st.session_state.get(saved_filter_key(owner_id, 'enable_previous_distance_filter'), False))
+            filter_previous_distance_to = _review_stable_numeric_filter_input(st.number_input, owner_id, 'To Previous Distance (meters)', min_value=0, max_value=5000, step=100, key=saved_filter_key(owner_id, 'previous_distance_to'), disabled=(not st.session_state.get(saved_filter_key(owner_id, 'enable_previous_distance_filter'), False)) or _bd_exact_checked(owner_id, 'first_previous_distance'))
+            filter_previous_distance_to = _bd_exact_value(owner_id, 'first_previous_distance', filter_previous_distance_from, filter_previous_distance_to)
             st.checkbox('Apply Days Since Last Race Filter', key=saved_filter_key(owner_id, 'enable_interval_days_filter'))
             filter_interval_days_from = _review_stable_numeric_filter_input(st.number_input, owner_id, 'From Days Since Last Race', min_value=0, max_value=9999, step=1, help='0 includes records with no previous race date. Use 1 or more to require a calculated interval.', key=saved_filter_key(owner_id, 'interval_days_from'), disabled=not st.session_state.get(saved_filter_key(owner_id, 'enable_interval_days_filter'), False))
             filter_interval_days_to = _review_stable_numeric_filter_input(st.number_input, owner_id, 'To Days Since Last Race', min_value=0, max_value=9999, step=1, key=saved_filter_key(owner_id, 'interval_days_to'), disabled=not st.session_state.get(saved_filter_key(owner_id, 'enable_interval_days_filter'), False))
@@ -6739,6 +6772,7 @@ def render_checklist_review_page():
     render_review_stacked_count_charts(owner_id=owner_id, first_filtered_checklists=first_filtered_checklists, second_filtered_checklists=second_filtered_checklists, second_filter_enabled=second_filter_enabled)
     _review_filter_control_in_column(_review_filter_action_columns[1], render_review_filter_history, owner_id)
     render_review_weight_standard_distribution(owner_id=owner_id, first_filtered_checklists=first_filtered_checklists, second_filtered_checklists=second_filtered_checklists, second_filter_enabled=second_filter_enabled)
+    _hm_render(owner_id, first_filtered_checklists, second_filtered_checklists, second_filter_enabled)
     _crp_render_trend(owner_id, first_filtered_checklists, second_filtered_checklists, second_filter_enabled)
     review_metrics = calculate_review_metrics(first_filtered_checklists)
     st.subheader('Review Summary')
@@ -9743,14 +9777,22 @@ def _bd_add_checklist(function, *args, **kwargs):
     race_date = pending.get("race_date")
     if birthday is not None and race_date is not None and birthday > race_date:
         return (False, "Horse birthday cannot be after the race date.")
+    previous = st.session_state.get("_pw_pending") or {}
+    previous_weight = previous.get("value") if previous.get("owner") == owner_id else None
     result = function(*args, **kwargs)
-    if (birthday is not None and horse_id is not None and isinstance(result, (tuple, list))
-            and result and result[0] is True):
+    saved = isinstance(result, (tuple, list)) and result and result[0] is True
+    if birthday is not None and horse_id is not None and saved:
         try:
             _bd_set(owner_id, horse_id, birthday)
         except Exception as error:
             st.warning(f"The checklist was saved, but the horse birthday could not be saved: {error}")
+    if saved and previous_weight:
+        try:
+            _pw_after_add(owner_id, horse_id, kwargs.get("date_of_race"), previous_weight)
+        except Exception as error:
+            st.warning(f"The checklist was saved, but the previous weight could not be saved: {error}")
     return result
+
 
 
 
@@ -10016,9 +10058,9 @@ def _bd_birthday_map_cached(owner_id):
 
 
 def _bd_reset_search_options(owner_id, scope):
-    names = [f"{scope}_{field}" for field in ("bracket", "horse", "weight", "weight_change")]
+    names = [f"{scope}_{field}" for field in ("bracket", "horse", "weight", "weight_change", "distance", "previous_distance")]
     if scope == "first":
-        names.append("birthday_days")
+        names += ["birthday_days", "previous_weight"]
     for name in names:
         try:
             st.session_state[_bd_exact_key(owner_id, name)] = False
@@ -10031,7 +10073,14 @@ def _bd_reset_search_options(owner_id, scope):
                 st.session_state[widget] = False if "exact" in widget else None
             except Exception:
                 pass
+        for name, (widget, stored) in _pw_filter_state(owner_id).items():
+            st.session_state[stored] = None
+            try:
+                st.session_state[widget] = False if name in ("enable", "exact") else None
+            except Exception:
+                pass
         st.session_state.pop(f"bd_age_summary_{owner_id}", None)
+
 
 
 # EDITOR_TEMPLATE_LOADERS_V1
@@ -10220,6 +10269,303 @@ def _bd_editor_save_birthday(owner_id, entry_id, birthday):
         st.session_state.pop(key, None)
     except Exception:
         pass
+
+
+# PREVIOUS_WEIGHT_V1
+def _pw_ensure_column():
+    if st.session_state.get("_pw_column_ready"):
+        return
+    from contextlib import closing
+    with closing(get_db_connection()) as conn, conn:
+        columns = {row[1] for row in conn.execute("PRAGMA table_info(checklists)").fetchall()}
+        if "previous_horse_weight" not in columns:
+            conn.execute("ALTER TABLE checklists ADD COLUMN previous_horse_weight REAL")
+    st.session_state["_pw_column_ready"] = True
+
+
+def _pw_number(value):
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return 0.0
+    return number if number == number else 0.0
+
+
+def _pw_link(weight_key, previous_key, change_key, source):
+    weight = _pw_number(st.session_state.get(weight_key))
+    previous = _pw_number(st.session_state.get(previous_key))
+    change = _pw_number(st.session_state.get(change_key))
+    if source == "weight":
+        if weight > 0 and previous > 0:
+            change = weight - previous
+        elif weight > 0 and change != 0 and weight - change > 0:
+            previous = weight - change
+    elif source == "previous":
+        if previous > 0 and weight > 0:
+            change = weight - previous
+        elif previous > 0 and change != 0 and previous + change > 0:
+            weight = previous + change
+    else:
+        if weight > 0 and weight - change > 0:
+            previous = weight - change
+        elif previous > 0 and previous + change > 0:
+            weight = previous + change
+    limit = lambda value, low, high: min(high, max(low, round(value, 1)))
+    st.session_state[weight_key] = limit(weight, 0.0, 999.9)
+    st.session_state[previous_key] = limit(previous, 0.0, 999.9)
+    st.session_state[change_key] = limit(change, -999.9, 999.9)
+
+
+def _pw_resolve(weight, previous, change):
+    weight, previous, change = _pw_number(weight), _pw_number(previous), _pw_number(change)
+    if weight > 0 and previous > 0:
+        change = round(weight - previous, 1)
+    elif weight > 0 and change != 0 and weight - change > 0:
+        previous = round(weight - change, 1)
+    return previous, change
+
+
+def _pw_race_previous_input(registration_key):
+    value = st.number_input(
+        "Previous Weight (kg) (optional)", min_value=0.0, max_value=999.9, value=0.0, step=0.1,
+        key=registration_key("previous_horse_weight"), on_change=_pw_link,
+        args=(registration_key("horse_weight"), registration_key("previous_horse_weight"),
+              registration_key("weight_change"), "previous"),
+        help="Weight at the previous race. With Horse Weight it calculates Weight Change; with Weight Change and Horse Weight it is filled automatically.",
+    )
+    st.session_state["_pw_pending"] = {"owner": st.session_state.get("user_id"), "value": value}
+    return value
+
+
+def _pw_after_add(owner_id, horse_id, race_date, value):
+    from contextlib import closing
+    if not value or value <= 0 or not race_date:
+        return
+    _pw_ensure_column()
+    with closing(get_db_connection()) as conn, conn:
+        row = conn.execute(
+            "SELECT id FROM checklists WHERE owner_id = ? AND date_of_race = ? AND horse_id IS ? ORDER BY id DESC LIMIT 1",
+            (owner_id, str(race_date), horse_id)).fetchone()
+        if row is not None:
+            conn.execute("UPDATE checklists SET previous_horse_weight = ? WHERE id = ? AND owner_id = ?",
+                         (round(float(value), 1), row[0], owner_id))
+
+
+
+
+def _pw_editor_keys(owner_id, entry_id):
+    return {name: f"pw_edit_{owner_id}_{entry_id}_{name}" for name in ("weight", "previous", "change")}
+
+
+def _pw_editor_previous_input(owner_id, entry):
+    from contextlib import closing
+    keys = _pw_editor_keys(owner_id, entry["id"])
+    if keys["previous"] not in st.session_state:
+        _pw_ensure_column()
+        with closing(get_db_connection()) as conn:
+            row = conn.execute("SELECT previous_horse_weight FROM checklists WHERE id = ? AND owner_id = ?",
+                               (entry["id"], owner_id)).fetchone()
+        st.session_state[keys["previous"]] = float(row[0]) if row and row[0] else None
+    return st.number_input(
+        "Previous Weight (kg) (optional)", min_value=0.0, max_value=999.9, value=None, step=0.1, key=keys["previous"],
+        help="Press Update Checklist to calculate the missing one of Horse Weight, Previous Weight and Weight Change.")
+
+
+def _pw_save(owner_id, entry_id, previous):
+    from contextlib import closing
+    try:
+        _pw_ensure_column()
+        value = round(_pw_number(previous), 1)
+        with closing(get_db_connection()) as conn, conn:
+            conn.execute("UPDATE checklists SET previous_horse_weight = ? WHERE id = ? AND owner_id = ?",
+                         (value if value > 0 else None, entry_id, owner_id))
+    except Exception as error:
+        st.warning(f"The checklist was updated, but the previous weight could not be saved: {error}")
+    for key in _pw_editor_keys(owner_id, entry_id).values():
+        try:
+            st.session_state.pop(key, None)
+        except Exception:
+            pass
+
+
+def _pw_filter_state(owner_id):
+    return {
+        "enable": (f"pw_enable_{owner_id}", f"pw_stored_enable_{owner_id}"),
+        "from": (f"pw_from_{owner_id}", f"pw_stored_from_{owner_id}"),
+        "to": (f"pw_to_{owner_id}", f"pw_stored_to_{owner_id}"),
+        "exact": (_bd_exact_key(owner_id, "previous_weight"), f"pw_stored_exact_{owner_id}"),
+    }
+
+
+def _pw_filter_values(owner_id):
+    values = {}
+    for name, (widget, stored) in _pw_filter_state(owner_id).items():
+        values[name] = st.session_state[widget] if widget in st.session_state else st.session_state.get(stored)
+    low, high = values["from"], values["to"]
+    if values["exact"] and low is not None:
+        high = low
+    return bool(values["enable"]), low, high
+
+
+def _pw_review_filter_controls(owner_id):
+    state = _pw_filter_state(owner_id)
+    for widget, stored in state.values():
+        if widget not in st.session_state and st.session_state.get(stored) is not None:
+            st.session_state[widget] = st.session_state[stored]
+    with st.container(key="bd_side_previous_weight"):
+        _bd_side_by_side_css()
+        columns = st.columns(2)
+        with columns[0]:
+            enable = st.checkbox("Enable Previous Weight filter", key=state["enable"][0])
+        with columns[1]:
+            exact = _bd_exact_checkbox(owner_id, "previous_weight")
+    low = st.number_input("From Previous Weight (kg)", min_value=0.0, max_value=999.9, value=None, step=0.1,
+                          key=state["from"][0], disabled=not enable)
+    high = st.number_input("To Previous Weight (kg)", min_value=0.0, max_value=999.9, value=None, step=0.1,
+                           key=state["to"][0], disabled=(not enable) or exact)
+    st.session_state[state["enable"][1]] = enable
+    st.session_state[state["from"][1]] = low
+    st.session_state[state["to"][1]] = high
+    st.session_state[state["exact"][1]] = exact
+
+
+def _pw_review_checklists(owner_id, checklists):
+    from contextlib import closing
+    enabled, low, high = _pw_filter_values(owner_id)
+    if not enabled or (low is None and high is None):
+        return checklists
+    if low is not None and high is not None and low > high:
+        st.warning("Previous Weight: From is greater than To, so no checklist can match.")
+        return []
+    _pw_ensure_column()
+    with closing(get_db_connection()) as conn:
+        weights = {row[0]: row[1] for row in conn.execute(
+            "SELECT id, previous_horse_weight FROM checklists WHERE owner_id = ? AND previous_horse_weight IS NOT NULL",
+            (owner_id,)).fetchall()}
+    lower = -1.0 if low is None else round(float(low), 1) - 0.0001
+    upper = 10 ** 6 if high is None else round(float(high), 1) + 0.0001
+    get_weight = weights.get
+    return [item for item in checklists if (value := get_weight(item.get("id"))) is not None and lower <= value <= upper]
+
+
+# TOP3_HEATMAPS_V1
+_HM_ODDS_EDGES = ((0, "Under 2.0"), (2, "2.0-2.9"), (3, "3.0-3.9"), (4, "4.0-4.9"), (5, "5.0-6.9"),
+                  (7, "7.0-9.9"), (10, "10-14.9"), (15, "15-19.9"), (20, "20-29.9"), (30, "30-49.9"), (50, "50+"))
+
+
+def _hm_odds_bucket(value):
+    label = _HM_ODDS_EDGES[0][1]
+    for edge, name in _HM_ODDS_EDGES:
+        if value >= edge:
+            label = name
+    return label
+
+
+def _hm_distance_buckets(values):
+    distinct = sorted(set(values))
+    if len(distinct) <= 30:
+        return {value: f"{value}m" for value in distinct}, [f"{value}m" for value in distinct]
+    mapping = {value: f"{value // 200 * 200}-{value // 200 * 200 + 199}m" for value in distinct}
+    order = sorted(set(mapping.values()), key=lambda label: int(label.split("-")[0]))
+    return mapping, order
+
+
+def _hm_draw(title, rows, order, axis_title):
+    from html import escape
+    cells = {(row["Place"], row[axis_title]): row for row in rows}
+    peak = max([row["Records"] for row in rows] + [1])
+    places = ("1st", "2nd", "3rd")
+    head = "".join(f'<th style="padding:6px 8px;text-align:center;font-weight:600;white-space:nowrap">{escape(label)}</th>' for label in order)
+    body = []
+    for place in places:
+        tds = []
+        for label in order:
+            row = cells.get((place, label), {"Records": 0, "Share": 0.0})
+            count = row["Records"]
+            alpha = 0.06 + 0.84 * count / peak if count else 0.04
+            tip = escape(f"{place} | {label}: {count} record(s), {row['Share']:.1%} of top 3")
+            tds.append(f'<td title="{tip}" style="background:rgba(59,130,246,{alpha:.2f});color:#f8fafc;text-align:center;'
+                       f'padding:10px 8px;border:1px solid #1e293b;min-width:44px">{count if count else ""}</td>')
+        body.append(f'<tr><th style="padding:6px 10px;text-align:left;white-space:nowrap">{place}</th>{"".join(tds)}</tr>')
+    totals = []
+    for label in order:
+        count = sum(cells.get((place, label), {"Records": 0})["Records"] for place in places)
+        totals.append(f'<td style="text-align:center;padding:6px 8px;color:#cbd5e1;border-top:2px solid #334155">{count if count else ""}</td>')
+    body.append(f'<tr><th style="padding:6px 10px;text-align:left;color:#cbd5e1;border-top:2px solid #334155">Top 3</th>{"".join(totals)}</tr>')
+    st.markdown(f"**{escape(title)}**")
+    st.markdown(
+        '<div style="overflow-x:auto"><table style="border-collapse:collapse;width:100%;font-size:13px;color:#f8fafc">'
+        f'<thead><tr><th></th>{head}</tr></thead><tbody>{"".join(body)}</tbody></table></div>',
+        unsafe_allow_html=True,
+    )
+
+
+def _hm_records(owner_id, kind, first, second, second_enabled):
+    use_second = False
+    if second_enabled:
+        use_second = st.checkbox("Use second-filter results for this heatmap", value=False,
+                                 key=f"review_heatmap_{kind}_second_{owner_id}")
+    records = second if use_second and second is not None else first
+    top3 = [e for e in records if str(e.get("finished_place") or "").strip() in ("1", "2", "3")]
+    return top3, ("Second filter" if use_second else "First filter"), len(records)
+
+
+def _hm_distance(owner_id, first, second=None, second_enabled=False):
+    if not st.checkbox("Show top-three distance heatmap", value=False, key=f"review_heatmap_distance_visible_{owner_id}"):
+        return
+    top3, scope, total = _hm_records(owner_id, "distance", first, second, second_enabled)
+    usable = [(e, e.get("distance")) for e in top3 if isinstance(e.get("distance"), (int, float)) and e.get("distance") > 0]
+    if not usable:
+        st.info("No first-, second- or third-place finishers with a distance match these conditions.")
+        return
+    mapping, order = _hm_distance_buckets([int(d) for _, d in usable])
+    names = {"1": "1st", "2": "2nd", "3": "3rd"}
+    counts = {(names[str(e["finished_place"]).strip()], mapping[int(d)]): 0 for e, d in usable}
+    for e, d in usable:
+        counts[(names[str(e["finished_place"]).strip()], mapping[int(d)])] += 1
+    rows = [{"Place": place, "Distance": label, "Records": counts.get((place, label), 0),
+             "Share": counts.get((place, label), 0) / len(usable),
+             "Label": str(counts.get((place, label), 0)) if counts.get((place, label), 0) else ""}
+            for place in ("1st", "2nd", "3rd") for label in order]
+    totals = {}
+    for (place, label), n in counts.items():
+        totals[label] = totals.get(label, 0) + n
+    best = max(totals, key=totals.get)
+    st.caption(f"{scope}: {len(usable)} top-three finishes of {total} matching records. Most top-three finishes: {best} ({totals[best]}). "
+               f"{len(top3) - len(usable)} top-three records without a distance are excluded. Each record is one checklist.")
+    _hm_draw("Top-three finishes by distance", rows, order, "Distance")
+
+
+def _hm_odds(owner_id, first, second=None, second_enabled=False):
+    if not st.checkbox("Show top-three odds heatmap", value=False, key=f"review_heatmap_odds_visible_{owner_id}"):
+        return
+    top3, scope, total = _hm_records(owner_id, "odds", first, second, second_enabled)
+    usable = [e for e in top3 if isinstance(e.get("odds"), (int, float)) and e.get("odds") > 0]
+    if not usable:
+        st.info("No first-, second- or third-place finishers with odds match these conditions.")
+        return
+    order = [name for _, name in _HM_ODDS_EDGES]
+    names = {"1": "1st", "2": "2nd", "3": "3rd"}
+    counts = {}
+    for e in usable:
+        key = (names[str(e["finished_place"]).strip()], _hm_odds_bucket(float(e["odds"])))
+        counts[key] = counts.get(key, 0) + 1
+    rows = [{"Place": place, "Odds": label, "Records": counts.get((place, label), 0),
+             "Share": counts.get((place, label), 0) / len(usable),
+             "Label": str(counts.get((place, label), 0)) if counts.get((place, label), 0) else ""}
+            for place in ("1st", "2nd", "3rd") for label in order]
+    totals = {}
+    for (place, label), n in counts.items():
+        totals[label] = totals.get(label, 0) + n
+    best = max(totals, key=totals.get)
+    st.caption(f"{scope}: {len(usable)} top-three finishes of {total} matching records. Most top-three finishes at odds {best} ({totals[best]}). "
+               f"{len(top3) - len(usable)} top-three records without odds are excluded.")
+    _hm_draw("Top-three finishes by odds", rows, order, "Odds")
+
+
+def _hm_render(owner_id, first, second=None, second_enabled=False):
+    _hm_distance(owner_id, first, second, second_enabled)
+    _hm_odds(owner_id, first, second, second_enabled)
 
 
 def main():
