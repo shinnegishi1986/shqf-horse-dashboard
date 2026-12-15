@@ -10713,18 +10713,18 @@ def _ct_render(owner_id, first, second=None, second_enabled=False):
             if horse:
                 label += f" | {horse}"
             parts.append(f'<circle cx="{x_of(day):.1f}" cy="{y:.1f}" r="5" fill="{colour}" stroke="{stroke}" stroke-width="1.2"><title>{escape(label)}</title></circle>')
+            parts.append(f'<circle class="hit" cx="{x_of(day):.1f}" cy="{y:.1f}" r="11" fill="transparent" data-info="{_ct_info_attr(_ct_entry_pairs(entry, day, place))}"></circle>')
     parts.append("</svg>")
     legend = ('<div style="display:flex;gap:16px;flex-wrap:wrap;font-size:12px;color:#cbd5e1;margin:6px 0 2px">'
               '<span><span style="color:#34d399">&#9679;</span> top 3 finish (condition paid off)</span>'
               '<span><span style="color:#94a3b8">&#9679;</span> 4th or lower (condition met, no top 3)</span>'
               '<span><span style="color:#f8fafc">&#9675;</span> no finished place recorded</span></div>')
-    html = ('<!doctype html><html><head><meta charset="utf-8"></head><body style="margin:0;padding:8px;background:#111827;'
-            'color:#f8fafc;font-family:-apple-system,Segoe UI,sans-serif">'
-            f'<div style="font-weight:700;margin-bottom:4px">Condition timeline by distance</div>{legend}{"".join(parts)}</body></html>')
+    html = _ct_touch_page("Condition timeline by distance", legend, "".join(parts))
     st.caption(f"{scope}: each dot is a race that met the current conditions, placed by race date and distance. "
                f"Rows on the right show how often races at that distance finished in the top three, so you can decide whether "
                f"a distance matters or can be ignored." + (f" The oldest {trimmed} record(s) are not drawn." if trimmed else ""))
-    components.html(html, height=int(height + 90), scrolling=False)
+    components.html(html, height=int(height + 90 + 170), scrolling=False)
+
 
 
 # CONDITION_TIMELINE_VENUE_V1
@@ -10803,14 +10803,13 @@ def _ct_render_venue(owner_id, first, second=None, second_enabled=False):
             if horse:
                 label += f" | {horse}"
             parts.append(f'<circle cx="{x_of(day):.1f}" cy="{y:.1f}" r="5" fill="{colour}" stroke="{stroke}" stroke-width="1.2"><title>{escape(label)}</title></circle>')
+            parts.append(f'<circle class="hit" cx="{x_of(day):.1f}" cy="{y:.1f}" r="11" fill="transparent" data-info="{_ct_info_attr(_ct_entry_pairs(entry, day, place))}"></circle>')
     parts.append("</svg>")
     legend = ('<div style="display:flex;gap:16px;flex-wrap:wrap;font-size:12px;color:#cbd5e1;margin:6px 0 2px">'
               '<span><span style="color:#34d399">&#9679;</span> top 3 finish (condition paid off)</span>'
               '<span><span style="color:#94a3b8">&#9679;</span> 4th or lower (condition met, no top 3)</span>'
               '<span><span style="color:#f8fafc">&#9675;</span> no finished place recorded</span></div>')
-    html = ('<!doctype html><html><head><meta charset="utf-8"></head><body style="margin:0;padding:8px;background:#111827;'
-            'color:#f8fafc;font-family:-apple-system,Segoe UI,sans-serif">'
-            f'<div style="font-weight:700;margin-bottom:4px">Condition timeline by venue</div>{legend}{"".join(parts)}</body></html>')
+    html = _ct_touch_page("Condition timeline by venue", legend, "".join(parts))
     notes = []
     if trimmed:
         notes.append(f"The oldest {trimmed} record(s) are not drawn.")
@@ -10818,7 +10817,64 @@ def _ct_render_venue(owner_id, first, second=None, second_enabled=False):
         notes.append(f"{hidden} venue(s) with the fewest races are hidden (25 rows maximum).")
     st.caption(f"{scope}: each dot is a race that met the current conditions, placed by race date and venue. Rows on the right show how often "
                f"races at that venue finished in the top three, so you can decide whether a venue matters or can be ignored. " + " ".join(notes))
-    components.html(html, height=int(height + 90), scrolling=False)
+    components.html(html, height=int(height + 90 + 170), scrolling=False)
+
+
+
+# TIMELINE_TOUCH_DETAILS_V1
+def _ct_entry_pairs(entry, day, place):
+    odds = entry.get("odds")
+    distance = entry.get("distance")
+    return [
+        ("Date", day.isoformat()),
+        ("Venue", str(entry.get("venue_name") or "").strip()),
+        ("Distance", f"{int(distance)}m" if isinstance(distance, (int, float)) and distance > 0 else ""),
+        ("Race", str(entry.get("race_name") or "").strip()),
+        ("Horse", str(entry.get("horse_name") or "").strip()),
+        ("Jockey", str(entry.get("jockey_name") or "").strip()),
+        ("Trainer", str(entry.get("trainer_name") or "").strip()),
+        ("Odds", f"{odds:g}" if isinstance(odds, (int, float)) else ""),
+        ("Finish", f"{place}" if place is not None else "No finished place recorded"),
+    ]
+
+
+def _ct_info_attr(pairs):
+    import json
+    from html import escape
+    return escape(json.dumps([[label, str(value)] for label, value in pairs if value not in (None, "")], ensure_ascii=False), quote=True)
+
+
+def _ct_touch_page(heading, legend, svg):
+    from html import escape
+    script = (
+        "(function(){var panel=document.getElementById('info');var svg=document.querySelector('svg');var ring=null;"
+        "var hint='Tap a dot to see its details.';panel.textContent=hint;"
+        "function clear(){if(ring){ring.remove();ring=null;}panel.textContent=hint;}"
+        "function show(el){var data;try{data=JSON.parse(el.getAttribute('data-info'));}catch(e){return;}"
+        "if(ring){ring.remove();}"
+        "ring=document.createElementNS('http://www.w3.org/2000/svg','circle');"
+        "ring.setAttribute('cx',el.getAttribute('cx'));ring.setAttribute('cy',el.getAttribute('cy'));ring.setAttribute('r','9');"
+        "ring.setAttribute('fill','none');ring.setAttribute('stroke','#fbbf24');ring.setAttribute('stroke-width','2.5');"
+        "ring.setAttribute('pointer-events','none');svg.appendChild(ring);"
+        "panel.textContent='';data.forEach(function(pair){var row=document.createElement('div');row.className='row';"
+        "var key=document.createElement('span');key.className='key';key.textContent=pair[0];"
+        "var value=document.createElement('span');value.className='value';value.textContent=pair[1];"
+        "row.appendChild(key);row.appendChild(value);panel.appendChild(row);});}"
+        "svg.addEventListener('click',function(event){var target=event.target;"
+        "if(target&&target.classList&&target.classList.contains('hit')){show(target);}else{clear();}});"
+        "})();"
+    )
+    style = (
+        "body{margin:0;padding:8px;background:#111827;color:#f8fafc;font-family:-apple-system,Segoe UI,sans-serif}"
+        ".hit{cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}"
+        "#info{margin-top:8px;padding:10px 12px;border:1px solid #475569;border-radius:10px;background:#1e293b;"
+        "min-height:150px;font-size:14px;line-height:1.5;color:#cbd5e1}"
+        ".row{display:flex;gap:10px}.key{min-width:76px;color:#94a3b8}.value{color:#f8fafc;font-weight:600;word-break:break-word}"
+    )
+    return ('<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+            f"<style>{style}</style></head><body>"
+            f'<div style="font-weight:700;margin-bottom:4px">{escape(heading)}</div>{legend}{svg}'
+            f'<div id="info" role="status" aria-live="polite"></div><script>{script}</script></body></html>')
 
 
 def main():
