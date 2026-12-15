@@ -10723,7 +10723,7 @@ def _ct_render(owner_id, first, second=None, second_enabled=False):
     st.caption(f"{scope}: each dot is a race that met the current conditions, placed by race date and distance. "
                f"Rows on the right show how often races at that distance finished in the top three, so you can decide whether "
                f"a distance matters or can be ignored." + (f" The oldest {trimmed} record(s) are not drawn." if trimmed else ""))
-    components.html(html, height=int(height + 90 + 170), scrolling=False)
+    components.html(html, height=int(max(height + 90, 300)), scrolling=False)
 
 
 
@@ -10817,7 +10817,7 @@ def _ct_render_venue(owner_id, first, second=None, second_enabled=False):
         notes.append(f"{hidden} venue(s) with the fewest races are hidden (25 rows maximum).")
     st.caption(f"{scope}: each dot is a race that met the current conditions, placed by race date and venue. Rows on the right show how often "
                f"races at that venue finished in the top three, so you can decide whether a venue matters or can be ignored. " + " ".join(notes))
-    components.html(html, height=int(height + 90 + 170), scrolling=False)
+    components.html(html, height=int(max(height + 90, 300)), scrolling=False)
 
 
 
@@ -10844,37 +10844,51 @@ def _ct_info_attr(pairs):
     return escape(json.dumps([[label, str(value)] for label, value in pairs if value not in (None, "")], ensure_ascii=False), quote=True)
 
 
+# TIMELINE_POPUP_DETAILS_V1
 def _ct_touch_page(heading, legend, svg):
     from html import escape
     script = (
-        "(function(){var panel=document.getElementById('info');var svg=document.querySelector('svg');var ring=null;"
-        "var hint='Tap a dot to see its details.';panel.textContent=hint;"
-        "function clear(){if(ring){ring.remove();ring=null;}panel.textContent=hint;}"
+        "(function(){var panel=document.getElementById('info');var body=document.getElementById('info-body');"
+        "var close=document.getElementById('info-close');var svg=document.querySelector('svg');var ring=null;"
+        "function hide(){if(ring){ring.remove();ring=null;}panel.style.display='none';}"
+        "function place(el){var r=el.getBoundingClientRect();var w=panel.offsetWidth||250;var h=panel.offsetHeight||190;"
+        "var vw=window.innerWidth||document.documentElement.clientWidth||600;var vh=window.innerHeight||document.documentElement.clientHeight||400;"
+        "var left=Math.min(Math.max(4,r.left+r.width/2-w/2),Math.max(4,vw-w-4));"
+        "var top=r.bottom+8;if(top+h>vh-4){top=r.top-h-8;}top=Math.min(Math.max(4,top),Math.max(4,vh-h-4));"
+        "panel.style.left=left+'px';panel.style.top=top+'px';}"
         "function show(el){var data;try{data=JSON.parse(el.getAttribute('data-info'));}catch(e){return;}"
         "if(ring){ring.remove();}"
         "ring=document.createElementNS('http://www.w3.org/2000/svg','circle');"
         "ring.setAttribute('cx',el.getAttribute('cx'));ring.setAttribute('cy',el.getAttribute('cy'));ring.setAttribute('r','9');"
         "ring.setAttribute('fill','none');ring.setAttribute('stroke','#fbbf24');ring.setAttribute('stroke-width','2.5');"
         "ring.setAttribute('pointer-events','none');svg.appendChild(ring);"
-        "panel.textContent='';data.forEach(function(pair){var row=document.createElement('div');row.className='row';"
+        "body.textContent='';data.forEach(function(pair){var row=document.createElement('div');row.className='row';"
         "var key=document.createElement('span');key.className='key';key.textContent=pair[0];"
         "var value=document.createElement('span');value.className='value';value.textContent=pair[1];"
-        "row.appendChild(key);row.appendChild(value);panel.appendChild(row);});}"
-        "svg.addEventListener('click',function(event){var target=event.target;"
-        "if(target&&target.classList&&target.classList.contains('hit')){show(target);}else{clear();}});"
+        "row.appendChild(key);row.appendChild(value);body.appendChild(row);});"
+        "panel.style.display='block';place(el);}"
+        "document.addEventListener('click',function(event){var target=event.target;"
+        "if(target&&target.classList&&target.classList.contains('hit')){show(target);}"
+        "else if(target===close){hide();}"
+        "else if(!(panel.contains&&panel.contains(target))){hide();}});"
         "})();"
     )
     style = (
         "body{margin:0;padding:8px;background:#111827;color:#f8fafc;font-family:-apple-system,Segoe UI,sans-serif}"
         ".hit{cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}"
-        "#info{margin-top:8px;padding:10px 12px;border:1px solid #475569;border-radius:10px;background:#1e293b;"
-        "min-height:150px;font-size:14px;line-height:1.5;color:#cbd5e1}"
-        ".row{display:flex;gap:10px}.key{min-width:76px;color:#94a3b8}.value{color:#f8fafc;font-weight:600;word-break:break-word}"
+        "#info{display:none;position:fixed;z-index:10;width:240px;max-width:calc(100vw - 8px);box-sizing:border-box;"
+        "padding:8px 28px 8px 10px;border:1px solid #64748b;border-radius:10px;background:#1e293b;"
+        "box-shadow:0 6px 18px rgba(0,0,0,.55);font-size:13px;line-height:1.4;color:#cbd5e1}"
+        "#info-close{position:absolute;top:2px;right:4px;width:26px;height:26px;border:0;background:transparent;"
+        "color:#94a3b8;font-size:20px;line-height:26px;cursor:pointer;padding:0}"
+        ".row{display:flex;gap:8px}.key{min-width:58px;color:#94a3b8}.value{color:#f8fafc;font-weight:600;word-break:break-word}"
     )
     return ('<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
             f"<style>{style}</style></head><body>"
             f'<div style="font-weight:700;margin-bottom:4px">{escape(heading)}</div>{legend}{svg}'
-            f'<div id="info" role="status" aria-live="polite"></div><script>{script}</script></body></html>')
+            f'<div id="info" role="dialog" aria-live="polite"><button id="info-close" type="button" aria-label="Close">&times;</button>'
+            f'<div id="info-body"></div></div><script>{script}</script></body></html>')
+
 
 
 def main():
