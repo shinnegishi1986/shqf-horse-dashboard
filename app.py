@@ -10909,6 +10909,8 @@ def _mx_render(owner_id, first, second=None, second_enabled=False):
         minimum = int(st.number_input("Minimum finished races per cell", min_value=1, max_value=1000, value=1, step=1,
                                       key=f"review_matrix_minimum_{owner_id}",
                                       help="Cells with fewer finished races are left blank because their rates are unreliable."))
+    bracket_colours = {1: ("#ffffff", "#000000"), 2: ("#222222", "#ffffff"), 3: ("#dc3c3c", "#ffffff"), 4: ("#2d52aa", "#ffffff"),
+                       5: ("#e4c93a", "#ffffff"), 6: ("#58ae49", "#ffffff"), 7: ("#de8a27", "#ffffff"), 8: ("#dd6179", "#ffffff")}
     cells, skipped = {}, 0
     for entry in records:
         place = str(entry.get("finished_place") or "").strip()
@@ -10969,7 +10971,9 @@ def _mx_render(owner_id, first, second=None, second_enabled=False):
             tds.append(f'<td title="{escape(tip)}" style="background:{shade(metric)};color:#f8fafc;text-align:center;padding:6px 6px;'
                        f'border:1px solid #1e293b;white-space:nowrap;font-size:12px">{hits}/{runs}<br>'
                        f'<span style="font-size:11px;opacity:.85">{hits / runs:.0%}</span></td>')
-        body.append(f'<tr><th style="padding:6px 10px;text-align:left;white-space:nowrap">Bracket {b}</th>{"".join(tds)}'
+        background, colour = bracket_colours.get(b, ("#334155", "#ffffff"))
+        body.append(f'<tr><th title="Bracket {b}" style="background:{background};color:{colour};text-align:center;padding:6px 14px;'
+                    f'font-size:15px;border:1px solid #1e293b">{b}</th>{"".join(tds)}'
                     f'{total_cell(*row_totals[b])}</tr>')
     foot = "".join(total_cell(*col_totals[n]) for n in numbers)
     foot = f'<tr><th style="padding:6px 10px;text-align:left;white-space:nowrap">Horse total</th>{foot}<td></td></tr>'
@@ -10984,10 +10988,9 @@ def _mx_render(owner_id, first, second=None, second_enabled=False):
     st.markdown("**Top-three finishes by bracket and horse number**")
     st.markdown(
         '<div style="overflow-x:auto"><table style="border-collapse:collapse;font-size:13px;color:#f8fafc">'
-        f'<thead><tr><th></th>{head}</tr></thead><tbody>{"".join(body)}{foot}</tbody></table></div>',
+        f'<thead><tr><th style="padding:6px 8px;text-align:center;font-size:11px;color:#94a3b8;white-space:nowrap">Bracket / Horse</th>{head}</tr></thead><tbody>{"".join(body)}{foot}</tbody></table></div>',
         unsafe_allow_html=True,
     )
-
 
 def main():
     _review_was_logged_in = bool(st.session_state.get('logged_in', False))
