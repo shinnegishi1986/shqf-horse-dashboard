@@ -6773,7 +6773,10 @@ def render_checklist_review_page():
     _review_filter_control_in_column(_review_filter_action_columns[1], render_review_filter_history, owner_id)
     render_review_weight_standard_distribution(owner_id=owner_id, first_filtered_checklists=first_filtered_checklists, second_filtered_checklists=second_filtered_checklists, second_filter_enabled=second_filter_enabled)
     _hm_render(owner_id, first_filtered_checklists, second_filtered_checklists, second_filter_enabled)
+    _hm_venue(owner_id, first_filtered_checklists, second_filtered_checklists, second_filter_enabled)
     _crp_render_trend(owner_id, first_filtered_checklists, second_filtered_checklists, second_filter_enabled)
+    _ct_render(owner_id, first_filtered_checklists, second_filtered_checklists, second_filter_enabled)
+    _ct_render_venue(owner_id, first_filtered_checklists, second_filtered_checklists, second_filter_enabled)
     review_metrics = calculate_review_metrics(first_filtered_checklists)
     st.subheader('Review Summary')
 
@@ -6854,8 +6857,10 @@ def render_checklist_review_page():
         first_item_number = (current_page - 1) * page_size + 1
         last_item_number = min(current_page * page_size, total_results)
         st.caption(f'Showing {first_item_number}-{last_item_number} of {total_results} filtered checklist(s). Summary metrics above are calculated from all filtered results.')
-        summary_df = build_summary_dataframe(paginated_checklists)
-        _crp_review_table(summary_df, width='stretch', hide_index=True, height=480)
+        _show_results_table = st.checkbox('Show filtered results table', value=False, key=f'review_results_table_visible_{owner_id}', help='Turn this on to display the results table. Leaving it off makes Checklist Review faster. Filters, charts, downloads and editing still work.')
+        if _show_results_table:
+            summary_df = build_summary_dataframe(paginated_checklists)
+            _crp_review_table(summary_df, width='stretch', hide_index=True, height=480)
         checklist_lookup = {entry['id']: entry for entry in paginated_checklists}
         if checklist_lookup:
             selected_review_checklist_id = st.selectbox('Select checklist on this page to edit', list(checklist_lookup.keys()), format_func=lambda checklist_id: f"#{checklist_id} | {checklist_lookup[checklist_id].get('date_of_race') or ''} | {checklist_lookup[checklist_id].get('horse_name') or ''} | {checklist_lookup[checklist_id].get('horse_owner_name') or ''} | {checklist_lookup[checklist_id].get('venue_name') or ''}", key='selected_review_checklist_id')
@@ -10566,6 +10571,254 @@ def _hm_odds(owner_id, first, second=None, second_enabled=False):
 def _hm_render(owner_id, first, second=None, second_enabled=False):
     _hm_distance(owner_id, first, second, second_enabled)
     _hm_odds(owner_id, first, second, second_enabled)
+
+
+# TOP3_VENUE_HEATMAP_V1
+def _hm_venue_heat(value, peak):
+    alpha = 0.04 + 0.86 * (value / peak if peak else 0.0) if value else 0.04
+    return f"rgba(59,130,246,{alpha:.2f})"
+
+
+def _hm_venue(owner_id, first, second=None, second_enabled=False):
+    from html import escape
+    if not st.checkbox("Show top-three venue heatmap", value=False, key=f"review_heatmap_venue_visible_{owner_id}"):
+        return
+    use_second = False
+    if second_enabled:
+        use_second = st.checkbox("Use second-filter results for the venue heatmap", value=False,
+                                 key=f"review_heatmap_venue_second_{owner_id}")
+    records = second if use_second and second is not None else first
+    minimum = int(st.number_input("Minimum finished races per venue", min_value=1, max_value=1000, value=3, step=1,
+                                  key=f"review_heatmap_venue_minimum_{owner_id}",
+                                  help="Venues with fewer finished races are hidden because their rates are unreliable."))
+    stats = {}
+    for entry in records:
+        place = str(entry.get("finished_place") or "").strip()
+        if not place.isdecimal():
+            continue
+        name = str(entry.get("venue_name") or "").strip() or "No venue selected"
+        row = stats.setdefault(name, [0, 0, 0, 0])
+        row[0] += 1
+        if place in ("1", "2", "3"):
+            row[int(place)] += 1
+    shown = {name: row for name, row in stats.items() if row[0] >= minimum}
+    scope = "Second filter" if use_second else "First filter"
+    if not shown:
+        st.info(f"No venue has {minimum} or more finished races under these conditions.")
+        return
+    ordered = sorted(shown.items(), key=lambda item: (-(sum(item[1][1:]) / item[1][0]), -item[1][0], item[0].casefold()))
+    peaks = {"runs": max(row[0] for _, row in ordered), "count": max(max(row[1:]) for _, row in ordered),
+             "top3": max(sum(row[1:]) for _, row in ordered)}
+    best = ordered[0]
+    st.caption(f"{scope}: {len(ordered)} venue(s) with {minimum}+ finished races, sorted by top-three rate. "
+               f"Highest: {best[0]} ({sum(best[1][1:]) / best[1][0]:.0%} of {best[1][0]} races). "
+               f"{len(stats) - len(shown)} venue(s) hidden. Only records with a finished place are counted.")
+    head = "".join(f'<th style="padding:6px 8px;text-align:center;white-space:nowrap">{label}</th>'
+                   for label in ("Races", "1st", "2nd", "3rd", "Top 3", "Win rate", "Top-3 rate"))
+    body = []
+    for name, (runs, one, two, three) in ordered:
+        top3 = one + two + three
+        cells = [(runs, str(runs), peaks["runs"]), (one, str(one), peaks["count"]), (two, str(two), peaks["count"]),
+                 (three, str(three), peaks["count"]), (top3, str(top3), peaks["top3"]),
+                 (one / runs, f"{one / runs:.0%}", 1.0), (top3 / runs, f"{top3 / runs:.0%}", 1.0)]
+        tds = "".join(f'<td style="background:{_hm_venue_heat(value, peak)};color:#f8fafc;text-align:center;padding:9px 8px;'
+                      f'border:1px solid #1e293b;min-width:52px">{escape(text)}</td>' for value, text, peak in cells)
+        body.append(f'<tr><th style="padding:6px 10px;text-align:left;white-space:nowrap">{escape(name)}</th>{tds}</tr>')
+    st.markdown("**Top-three finishes by venue**")
+    st.markdown(
+        '<div style="overflow-x:auto"><table style="border-collapse:collapse;width:100%;font-size:13px;color:#f8fafc">'
+        f'<thead><tr><th></th>{head}</tr></thead><tbody>{"".join(body)}</tbody></table></div>',
+        unsafe_allow_html=True,
+    )
+
+
+# CONDITION_TIMELINE_V1
+def _ct_date(value):
+    parser = globals().get("parse_race_date")
+    if callable(parser):
+        return parser(value)
+    from datetime import date
+    try:
+        return date.fromisoformat(str(value)[:10])
+    except ValueError:
+        return None
+
+
+def _ct_render(owner_id, first, second=None, second_enabled=False):
+    if not st.checkbox("Show condition timeline by distance", value=False, key=f"review_condition_timeline_visible_{owner_id}"):
+        return
+    from html import escape
+    import streamlit.components.v1 as components
+    use_second = False
+    if second_enabled:
+        use_second = st.checkbox("Use second-filter results for the condition timeline", value=False,
+                                 key=f"review_condition_timeline_second_{owner_id}")
+    records = second if use_second and second is not None else first
+    points = []
+    for entry in records:
+        day = _ct_date(entry.get("date_of_race"))
+        distance = entry.get("distance")
+        if day is None or not isinstance(distance, (int, float)) or distance <= 0:
+            continue
+        place = str(entry.get("finished_place") or "").strip()
+        points.append((day, int(distance), int(place) if place.isdecimal() else None, entry))
+    scope = "Second filter" if use_second else "First filter"
+    if not points:
+        st.info("No dated records with a distance match the current conditions.")
+        return
+    points.sort(key=lambda item: item[0])
+    cap = 3000
+    trimmed = max(0, len(points) - cap)
+    points = points[-cap:]
+    distances = sorted({p[1] for p in points})
+    left, right, top, bottom, band = 70, 150, 16, 34, 44
+    width, height = 940, top + bottom + band * len(distances)
+    plot = width - left - right
+    first_day, last_day = points[0][0], points[-1][0]
+    span = max((last_day - first_day).days, 1)
+    x_of = lambda day: left + plot * ((day - first_day).days / span if span else 0.5)
+    rows = {distance: index for index, distance in enumerate(distances)}
+    groups = {}
+    for day, distance, place, entry in points:
+        groups.setdefault((distance, day), []).append((place, entry))
+    parts = [f'<svg viewBox="0 0 {width} {height}" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;display:block" role="img" '
+             f'aria-label="Timeline of races by distance">']
+    summary = {distance: [0, 0, 0] for distance in distances}
+    for (distance, day), items in groups.items():
+        for place, _ in items:
+            summary[distance][0] += 1
+            if place is not None:
+                summary[distance][1] += 1
+                summary[distance][2] += 1 if place <= 3 else 0
+    for distance, index in rows.items():
+        y = top + band * index + band / 2
+        runs, finished, hits = summary[distance]
+        rate = f"{hits}/{finished} top 3 ({hits / finished:.0%})" if finished else "no finished places"
+        parts.append(f'<line x1="{left}" x2="{width - right}" y1="{y:.1f}" y2="{y:.1f}" stroke="#334155" stroke-width="1"/>')
+        parts.append(f'<text x="{left - 8}" y="{y + 4:.1f}" text-anchor="end" fill="#f8fafc" font-size="12">{distance}m</text>')
+        parts.append(f'<text x="{width - right + 10}" y="{y + 4:.1f}" fill="#cbd5e1" font-size="11">{escape(rate)}</text>')
+    for step in range(6):
+        day = first_day.fromordinal(first_day.toordinal() + round(span * step / 5))
+        x = x_of(day)
+        parts.append(f'<line x1="{x:.1f}" x2="{x:.1f}" y1="{top}" y2="{height - bottom + 6}" stroke="#1e293b" stroke-width="1"/>')
+        parts.append(f'<text x="{x:.1f}" y="{height - 10}" text-anchor="middle" fill="#cbd5e1" font-size="11">{day.strftime("%Y-%m-%d")}</text>')
+    for (distance, day), items in sorted(groups.items(), key=lambda item: item[0][1]):
+        count = len(items)
+        for index, (place, entry) in enumerate(sorted(items, key=lambda item: (item[0] is None, item[0] or 0))):
+            y = top + band * rows[distance] + band / 2 + (index - (count - 1) / 2) * min(8, (band - 12) / max(count, 1))
+            colour = "#34d399" if place is not None and place <= 3 else ("#94a3b8" if place is not None else "none")
+            stroke = "#f8fafc" if place is None else "#0f172a"
+            label = f"{day.isoformat()} | {distance}m | " + (f"finished {place}" if place is not None else "no finished place")
+            horse = str(entry.get("horse_name") or "").strip()
+            if horse:
+                label += f" | {horse}"
+            parts.append(f'<circle cx="{x_of(day):.1f}" cy="{y:.1f}" r="5" fill="{colour}" stroke="{stroke}" stroke-width="1.2"><title>{escape(label)}</title></circle>')
+    parts.append("</svg>")
+    legend = ('<div style="display:flex;gap:16px;flex-wrap:wrap;font-size:12px;color:#cbd5e1;margin:6px 0 2px">'
+              '<span><span style="color:#34d399">&#9679;</span> top 3 finish (condition paid off)</span>'
+              '<span><span style="color:#94a3b8">&#9679;</span> 4th or lower (condition met, no top 3)</span>'
+              '<span><span style="color:#f8fafc">&#9675;</span> no finished place recorded</span></div>')
+    html = ('<!doctype html><html><head><meta charset="utf-8"></head><body style="margin:0;padding:8px;background:#111827;'
+            'color:#f8fafc;font-family:-apple-system,Segoe UI,sans-serif">'
+            f'<div style="font-weight:700;margin-bottom:4px">Condition timeline by distance</div>{legend}{"".join(parts)}</body></html>')
+    st.caption(f"{scope}: each dot is a race that met the current conditions, placed by race date and distance. "
+               f"Rows on the right show how often races at that distance finished in the top three, so you can decide whether "
+               f"a distance matters or can be ignored." + (f" The oldest {trimmed} record(s) are not drawn." if trimmed else ""))
+    components.html(html, height=int(height + 90), scrolling=False)
+
+
+# CONDITION_TIMELINE_VENUE_V1
+def _ct_render_venue(owner_id, first, second=None, second_enabled=False):
+    if not st.checkbox("Show condition timeline by venue", value=False, key=f"review_condition_timeline_venue_visible_{owner_id}"):
+        return
+    from html import escape
+    import streamlit.components.v1 as components
+    use_second = False
+    if second_enabled:
+        use_second = st.checkbox("Use second-filter results for the venue timeline", value=False,
+                                 key=f"review_condition_timeline_venue_second_{owner_id}")
+    records = second if use_second and second is not None else first
+    points = []
+    for entry in records:
+        day = _ct_date(entry.get("date_of_race"))
+        if day is None:
+            continue
+        place = str(entry.get("finished_place") or "").strip()
+        venue = str(entry.get("venue_name") or "").strip() or "No venue selected"
+        points.append((day, venue, int(place) if place.isdecimal() else None, entry))
+    scope = "Second filter" if use_second else "First filter"
+    if not points:
+        st.info("No dated records match the current conditions.")
+        return
+    points.sort(key=lambda item: item[0])
+    cap = 3000
+    trimmed = max(0, len(points) - cap)
+    points = points[-cap:]
+    counts = {}
+    for _, venue, _, _ in points:
+        counts[venue] = counts.get(venue, 0) + 1
+    venues = sorted(counts, key=lambda name: (-counts[name], name.casefold()))[:25]
+    hidden = len(counts) - len(venues)
+    shown = set(venues)
+    points = [p for p in points if p[1] in shown]
+    left, right, top, bottom, band = 120, 150, 16, 34, 44
+    width, height = 940, top + bottom + band * len(venues)
+    plot = width - left - right
+    first_day, last_day = points[0][0], points[-1][0]
+    span = max((last_day - first_day).days, 1)
+    x_of = lambda day: left + plot * ((day - first_day).days / span)
+    rows = {venue: index for index, venue in enumerate(venues)}
+    groups = {}
+    for day, venue, place, entry in points:
+        groups.setdefault((venue, day), []).append((place, entry))
+    summary = {venue: [0, 0] for venue in venues}
+    for (venue, day), items in groups.items():
+        for place, _ in items:
+            if place is not None:
+                summary[venue][0] += 1
+                summary[venue][1] += 1 if place <= 3 else 0
+    parts = [f'<svg viewBox="0 0 {width} {height}" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;display:block" '
+             f'role="img" aria-label="Timeline of races by venue">']
+    for venue, index in rows.items():
+        y = top + band * index + band / 2
+        finished, hits = summary[venue]
+        rate = f"{hits}/{finished} top 3 ({hits / finished:.0%})" if finished else "no finished places"
+        name = venue if len(venue) <= 16 else venue[:15] + "…"
+        parts.append(f'<line x1="{left}" x2="{width - right}" y1="{y:.1f}" y2="{y:.1f}" stroke="#334155" stroke-width="1"/>')
+        parts.append(f'<text x="{left - 8}" y="{y + 4:.1f}" text-anchor="end" fill="#f8fafc" font-size="12"><title>{escape(venue)}</title>{escape(name)}</text>')
+        parts.append(f'<text x="{width - right + 10}" y="{y + 4:.1f}" fill="#cbd5e1" font-size="11">{escape(rate)}</text>')
+    for step in range(6):
+        day = first_day.fromordinal(first_day.toordinal() + round(span * step / 5))
+        x = x_of(day)
+        parts.append(f'<line x1="{x:.1f}" x2="{x:.1f}" y1="{top}" y2="{height - bottom + 6}" stroke="#1e293b" stroke-width="1"/>')
+        parts.append(f'<text x="{x:.1f}" y="{height - 10}" text-anchor="middle" fill="#cbd5e1" font-size="11">{day.strftime("%Y-%m-%d")}</text>')
+    for (venue, day), items in sorted(groups.items(), key=lambda item: item[0][1]):
+        count = len(items)
+        for index, (place, entry) in enumerate(sorted(items, key=lambda item: (item[0] is None, item[0] or 0))):
+            y = top + band * rows[venue] + band / 2 + (index - (count - 1) / 2) * min(8, (band - 12) / max(count, 1))
+            colour = "#34d399" if place is not None and place <= 3 else ("#94a3b8" if place is not None else "none")
+            stroke = "#f8fafc" if place is None else "#0f172a"
+            label = f"{day.isoformat()} | {venue} | " + (f"finished {place}" if place is not None else "no finished place")
+            horse = str(entry.get("horse_name") or "").strip()
+            if horse:
+                label += f" | {horse}"
+            parts.append(f'<circle cx="{x_of(day):.1f}" cy="{y:.1f}" r="5" fill="{colour}" stroke="{stroke}" stroke-width="1.2"><title>{escape(label)}</title></circle>')
+    parts.append("</svg>")
+    legend = ('<div style="display:flex;gap:16px;flex-wrap:wrap;font-size:12px;color:#cbd5e1;margin:6px 0 2px">'
+              '<span><span style="color:#34d399">&#9679;</span> top 3 finish (condition paid off)</span>'
+              '<span><span style="color:#94a3b8">&#9679;</span> 4th or lower (condition met, no top 3)</span>'
+              '<span><span style="color:#f8fafc">&#9675;</span> no finished place recorded</span></div>')
+    html = ('<!doctype html><html><head><meta charset="utf-8"></head><body style="margin:0;padding:8px;background:#111827;'
+            'color:#f8fafc;font-family:-apple-system,Segoe UI,sans-serif">'
+            f'<div style="font-weight:700;margin-bottom:4px">Condition timeline by venue</div>{legend}{"".join(parts)}</body></html>')
+    notes = []
+    if trimmed:
+        notes.append(f"The oldest {trimmed} record(s) are not drawn.")
+    if hidden:
+        notes.append(f"{hidden} venue(s) with the fewest races are hidden (25 rows maximum).")
+    st.caption(f"{scope}: each dot is a race that met the current conditions, placed by race date and venue. Rows on the right show how often "
+               f"races at that venue finished in the top three, so you can decide whether a venue matters or can be ignored. " + " ".join(notes))
+    components.html(html, height=int(height + 90), scrolling=False)
 
 
 def main():
