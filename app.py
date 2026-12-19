@@ -6778,6 +6778,7 @@ def render_checklist_review_page():
     _ct_render(owner_id, first_filtered_checklists, second_filtered_checklists, second_filter_enabled)
     _ct_render_venue(owner_id, first_filtered_checklists, second_filtered_checklists, second_filter_enabled)
     _mx_render(owner_id, first_filtered_checklists, second_filtered_checklists, second_filter_enabled)
+    _jv_render(owner_id, first_filtered_checklists, second_filtered_checklists, second_filter_enabled)
     review_metrics = calculate_review_metrics(first_filtered_checklists)
     st.subheader('Review Summary')
 
@@ -10991,6 +10992,117 @@ def _mx_render(owner_id, first, second=None, second_enabled=False):
         f'<thead><tr><th style="padding:6px 8px;text-align:center;font-size:11px;color:#94a3b8;white-space:nowrap">Bracket / Horse</th>{head}</tr></thead><tbody>{"".join(body)}{foot}</tbody></table></div>',
         unsafe_allow_html=True,
     )
+
+# JOCKEY_VENUE_MATRIX_V1
+def _jv_render(owner_id, first, second=None, second_enabled=False):
+    if not st.checkbox("Show jockey and venue matrix", value=False, key=f"review_jockey_venue_visible_{owner_id}"):
+        return
+    from html import escape
+    use_second = False
+    if second_enabled:
+        use_second = st.checkbox("Use second-filter results for the jockey and venue matrix", value=False,
+                                 key=f"review_jockey_venue_second_{owner_id}")
+    records = second if use_second and second is not None else first
+    mode_col, cell_col, jockey_col, limit_col = st.columns(4)
+    with mode_col:
+        mode = st.radio("Color by", ["Top-3 rate", "Top-3 count"], key=f"review_jockey_venue_mode_{owner_id}")
+    with cell_col:
+        minimum = int(st.number_input("Minimum races per cell", min_value=1, max_value=1000, value=1, step=1,
+                                      key=f"review_jockey_venue_cell_minimum_{owner_id}",
+                                      help="Cells with fewer finished races are left blank because their rates are unreliable."))
+    with jockey_col:
+        jockey_minimum = int(st.number_input("Minimum races per jockey", min_value=1, max_value=1000, value=3, step=1,
+                                             key=f"review_jockey_venue_jockey_minimum_{owner_id}"))
+    with limit_col:
+        jockey_limit = int(st.number_input("Maximum jockeys shown", min_value=1, max_value=200, value=20, step=1,
+                                           key=f"review_jockey_venue_jockey_limit_{owner_id}"))
+    cells, skipped = {}, 0
+    for entry in records:
+        place = str(entry.get("finished_place") or "").strip()
+        jockey = str(entry.get("jockey_name") or "").strip()
+        venue = str(entry.get("venue_name") or "").strip()
+        if not place.isdecimal() or not jockey or not venue:
+            skipped += 1
+            continue
+        cell = cells.setdefault((jockey, venue), [0, 0, 0, 0])
+        cell[0] += 1
+        if place in ("1", "2", "3"):
+            cell[int(place)] += 1
+    scope = "Second filter" if use_second else "First filter"
+    if not cells:
+        st.info("No finished races with both a jockey and a venue match the current conditions.")
+        return
+    jockey_totals, venue_totals = {}, {}
+    for (jockey, venue), value in cells.items():
+        for totals, key in ((jockey_totals, jockey), (venue_totals, venue)):
+            row = totals.setdefault(key, [0, 0])
+            row[0] += value[0]
+            row[1] += sum(value[1:])
+    eligible = [j for j, total in jockey_totals.items() if total[0] >= jockey_minimum]
+    jockeys = sorted(eligible, key=lambda j: (-jockey_totals[j][0], j.casefold()))[:jockey_limit]
+    if not jockeys:
+        st.info(f"No jockey has {jockey_minimum} or more finished races under these conditions.")
+        return
+    shown = set(jockeys)
+    venues = sorted(venue_totals, key=lambda v: (-venue_totals[v][0], v.casefold()))[:15]
+    visible = {key: value for key, value in cells.items() if key[0] in shown and key[1] in venues and value[0] >= minimum}
+    jockey_shown = {j: [sum(cells[(j, v)][0] for v in venues if (j, v) in cells),
+                        sum(sum(cells[(j, v)][1:]) for v in venues if (j, v) in cells)] for j in jockeys}
+    venue_shown = {v: [sum(cells[(j, v)][0] for j in jockeys if (j, v) in cells),
+                       sum(sum(cells[(j, v)][1:]) for j in jockeys if (j, v) in cells)] for v in venues}
+    rates = [sum(v[1:]) / v[0] for v in visible.values()]
+    counts = [sum(v[1:]) for v in visible.values()]
+    peak = max(rates if mode == "Top-3 rate" else counts, default=0)
+
+    def shade(value):
+        alpha = 0.06 + 0.84 * (value / peak if peak else 0.0) if value else 0.06
+        return f"rgba(59,130,246,{alpha:.2f})"
+
+    def total_cell(runs, hits):
+        text = f"{hits}/{runs}<br><span style='font-size:11px;opacity:.8'>{hits / runs:.0%}</span>" if runs else "&middot;"
+        return (f'<td style="background:#0f172a;color:#cbd5e1;text-align:center;padding:6px 6px;border:1px solid #1e293b;'
+                f'white-space:nowrap;font-size:12px">{text}</td>')
+
+    head = "".join(f'<th style="padding:6px 8px;text-align:center;white-space:nowrap;font-size:12px">{escape(v)}</th>' for v in venues)
+    head += '<th style="padding:6px 8px;text-align:center;white-space:nowrap;font-size:12px">Jockey total</th>'
+    body = []
+    for jockey in jockeys:
+        tds = []
+        for venue in venues:
+            value = visible.get((jockey, venue))
+            if value is None:
+                tds.append('<td style="background:#0f172a;color:#475569;text-align:center;border:1px solid #1e293b">&middot;</td>')
+                continue
+            runs, hits = value[0], sum(value[1:])
+            metric = hits / runs if mode == "Top-3 rate" else hits
+            tip = f"{jockey} at {venue}: {hits} of {runs} in top 3 ({hits / runs:.0%}); 1st {value[1]}, 2nd {value[2]}, 3rd {value[3]}"
+            tds.append(f'<td title="{escape(tip)}" style="background:{shade(metric)};color:#f8fafc;text-align:center;padding:6px 8px;'
+                       f'border:1px solid #1e293b;white-space:nowrap;font-size:12px">{hits}/{runs}<br>'
+                       f'<span style="font-size:11px;opacity:.85">{hits / runs:.0%}</span></td>')
+        body.append(f'<tr><th style="padding:6px 10px;text-align:left;white-space:nowrap;font-size:13px">{escape(jockey)}</th>'
+                    f'{"".join(tds)}{total_cell(*jockey_shown[jockey])}</tr>')
+    foot = "".join(total_cell(*venue_shown[v]) for v in venues)
+    foot = f'<tr><th style="padding:6px 10px;text-align:left;white-space:nowrap">Venue total</th>{foot}<td></td></tr>'
+    best = max(visible.items(), key=lambda item: (sum(item[1][1:]) / item[1][0], item[1][0]), default=None)
+    notes = []
+    if best is not None:
+        notes.append(f"Highest rate: {best[0][0]} at {best[0][1]} ({sum(best[1][1:]) / best[1][0]:.0%} of {best[1][0]} races).")
+    if len(eligible) > len(jockeys):
+        notes.append(f"{len(eligible) - len(jockeys)} more jockey(s) not shown (limit {jockey_limit}).")
+    if len(venue_totals) > len(venues):
+        notes.append(f"{len(venue_totals) - len(venues)} venue(s) with the fewest races not shown (15 columns maximum).")
+    if skipped:
+        notes.append(f"{skipped} record(s) without a finished place, jockey or venue are not counted.")
+    st.caption(f"{scope}: rows are jockeys (most races first), columns are venues, and each cell shows top-three finishes / finished races. "
+               f"Darker cells are higher by {mode.lower()}. " + " ".join(notes))
+    st.markdown("**Top-three finishes by jockey and venue**")
+    st.markdown(
+        '<div style="overflow-x:auto"><table style="border-collapse:collapse;font-size:13px;color:#f8fafc">'
+        f'<thead><tr><th style="padding:6px 8px;text-align:center;font-size:11px;color:#94a3b8;white-space:nowrap">Jockey / Venue</th>{head}</tr></thead>'
+        f'<tbody>{"".join(body)}{foot}</tbody></table></div>',
+        unsafe_allow_html=True,
+    )
+
 
 def main():
     _review_was_logged_in = bool(st.session_state.get('logged_in', False))
