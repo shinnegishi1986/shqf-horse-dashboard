@@ -6642,6 +6642,7 @@ def render_checklist_review_page():
             if _review_filter_control_in_column(_review_filter_action_columns[0], st.button, 'Clear All Filters', key=saved_filter_key(owner_id, 'reset_button'), type='secondary', width='stretch'):
                 reset_filter_values(owner_id)
                 reset_second_filter_values(owner_id)
+                _cv_reset_review_view(owner_id)
                 st.session_state[filter_load_version_key(owner_id)] += 1
                 st.session_state[second_filter_load_version_key(owner_id)] += 1
                 st.session_state[second_filter_key(owner_id, 'enabled')] = False
@@ -11195,6 +11196,19 @@ def _mxp_page(table):
             f"<style>{style}</style></head><body>{table}"
             '<div id="info" role="dialog" aria-live="polite"><button id="info-close" type="button" aria-label="Close">&times;</button>'
             f'<div id="info-body"></div></div><script>{script}</script></body></html>')
+
+
+# CLEAR_REVIEW_VIEW_V1
+def _cv_reset_review_view(owner_id):
+    prefixes = (
+        "review_stacked_count_charts_", "review_weight_standard_distribution_", "review_heatmap_",
+        "review_prize_over_time_", "review_condition_timeline_", "review_matrix_",
+        "review_jockey_venue_", "review_results_table_",
+    )
+    suffix = f"_{owner_id}"
+    for key in list(st.session_state.keys()):
+        if isinstance(key, str) and key.startswith(prefixes) and key.endswith(suffix):
+            st.session_state.pop(key, None)
 
 
 def main():
