@@ -11205,11 +11205,24 @@ def _cv_reset_review_view(owner_id):
         "review_prize_over_time_", "review_condition_timeline_", "review_matrix_",
         "review_jockey_venue_", "review_results_table_",
     )
+    defaults = {
+        "review_matrix_mode_": "Top-3 rate", "review_jockey_venue_mode_": "Top-3 rate",
+        "review_heatmap_venue_minimum_": 3, "review_matrix_minimum_": 1,
+        "review_jockey_venue_cell_minimum_": 1, "review_jockey_venue_jockey_minimum_": 3,
+        "review_jockey_venue_jockey_limit_": 20,
+    }
     suffix = f"_{owner_id}"
     for key in list(st.session_state.keys()):
-        if isinstance(key, str) and key.startswith(prefixes) and key.endswith(suffix):
+        if not (isinstance(key, str) and key.startswith(prefixes) and key.endswith(suffix)):
+            continue
+        stem = key[:len(key) - len(str(owner_id))]
+        current = st.session_state.get(key)
+        if stem in defaults:
+            st.session_state[key] = defaults[stem]
+        elif isinstance(current, bool):
+            st.session_state[key] = False
+        else:
             st.session_state.pop(key, None)
-
 
 def main():
     _review_was_logged_in = bool(st.session_state.get('logged_in', False))
