@@ -10912,7 +10912,7 @@ def _mx_render(owner_id, first, second=None, second_enabled=False):
                                       help="Cells with fewer finished races are left blank because their rates are unreliable."))
     bracket_colours = {1: ("#ffffff", "#000000"), 2: ("#222222", "#ffffff"), 3: ("#dc3c3c", "#ffffff"), 4: ("#2d52aa", "#ffffff"),
                        5: ("#e4c93a", "#ffffff"), 6: ("#58ae49", "#ffffff"), 7: ("#de8a27", "#ffffff"), 8: ("#dd6179", "#ffffff")}
-    cells, skipped = {}, 0
+    cells, members, skipped = {}, {}, 0
     for entry in records:
         place = str(entry.get("finished_place") or "").strip()
         try:
@@ -10925,6 +10925,7 @@ def _mx_render(owner_id, first, second=None, second_enabled=False):
             skipped += 1
             continue
         cell = cells.setdefault((bracket, horse_number), [0, 0, 0, 0])
+        members.setdefault((bracket, horse_number), []).append(entry)
         cell[0] += 1
         if place in ("1", "2", "3"):
             cell[int(place)] += 1
@@ -10969,7 +10970,8 @@ def _mx_render(owner_id, first, second=None, second_enabled=False):
             runs, hits = value[0], sum(value[1:])
             metric = hits / runs if mode == "Top-3 rate" else hits
             tip = f"Bracket {b}, horse {n}: {hits} of {runs} in top 3 ({hits / runs:.0%}); 1st {value[1]}, 2nd {value[2]}, 3rd {value[3]}"
-            tds.append(f'<td title="{escape(tip)}" style="background:{shade(metric)};color:#f8fafc;text-align:center;padding:6px 6px;'
+            info = _mxp_info_attr(f"Bracket {b}, horse {n}", members[(b, n)])
+            tds.append(f'<td class="cell" data-info="{info}" title="{escape(tip)}" style="background:{shade(metric)};color:#f8fafc;text-align:center;padding:6px 6px;'
                        f'border:1px solid #1e293b;white-space:nowrap;font-size:12px">{hits}/{runs}<br>'
                        f'<span style="font-size:11px;opacity:.85">{hits / runs:.0%}</span></td>')
         background, colour = bracket_colours.get(b, ("#334155", "#ffffff"))
@@ -10987,11 +10989,14 @@ def _mx_render(owner_id, first, second=None, second_enabled=False):
                f"Darker cells are higher by {mode.lower()}.{note}"
                + (f" {skipped} record(s) without a finished place, bracket or horse number are not counted." if skipped else ""))
     st.markdown("**Top-three finishes by bracket and horse number**")
-    st.markdown(
+    st.caption("Tap or click a cell for win rate, average prize, average distance and race timing.")
+    import streamlit.components.v1 as components
+    table = (
         '<div style="overflow-x:auto"><table style="border-collapse:collapse;font-size:13px;color:#f8fafc">'
-        f'<thead><tr><th style="padding:6px 8px;text-align:center;font-size:11px;color:#94a3b8;white-space:nowrap">Bracket / Horse</th>{head}</tr></thead><tbody>{"".join(body)}{foot}</tbody></table></div>',
-        unsafe_allow_html=True,
+        f'<thead><tr><th style="padding:6px 8px;text-align:center;font-size:11px;color:#94a3b8;white-space:nowrap">Bracket / Horse</th>{head}</tr></thead><tbody>{"".join(body)}{foot}</tbody></table></div>'
     )
+    components.html(_mxp_page(table), height=int(max(300, 90 + 52 * (len(brackets) + 2))), scrolling=False)
+
 
 # JOCKEY_VENUE_MATRIX_V1
 def _jv_render(owner_id, first, second=None, second_enabled=False):
@@ -11016,7 +11021,7 @@ def _jv_render(owner_id, first, second=None, second_enabled=False):
     with limit_col:
         jockey_limit = int(st.number_input("Maximum jockeys shown", min_value=1, max_value=200, value=20, step=1,
                                            key=f"review_jockey_venue_jockey_limit_{owner_id}"))
-    cells, skipped = {}, 0
+    cells, members, skipped = {}, {}, 0
     for entry in records:
         place = str(entry.get("finished_place") or "").strip()
         jockey = str(entry.get("jockey_name") or "").strip()
@@ -11025,6 +11030,7 @@ def _jv_render(owner_id, first, second=None, second_enabled=False):
             skipped += 1
             continue
         cell = cells.setdefault((jockey, venue), [0, 0, 0, 0])
+        members.setdefault((jockey, venue), []).append(entry)
         cell[0] += 1
         if place in ("1", "2", "3"):
             cell[int(place)] += 1
@@ -11076,7 +11082,8 @@ def _jv_render(owner_id, first, second=None, second_enabled=False):
             runs, hits = value[0], sum(value[1:])
             metric = hits / runs if mode == "Top-3 rate" else hits
             tip = f"{jockey} at {venue}: {hits} of {runs} in top 3 ({hits / runs:.0%}); 1st {value[1]}, 2nd {value[2]}, 3rd {value[3]}"
-            tds.append(f'<td title="{escape(tip)}" style="background:{shade(metric)};color:#f8fafc;text-align:center;padding:6px 8px;'
+            info = _mxp_info_attr(f"{jockey} at {venue}", members[(jockey, venue)])
+            tds.append(f'<td class="cell" data-info="{info}" title="{escape(tip)}" style="background:{shade(metric)};color:#f8fafc;text-align:center;padding:6px 8px;'
                        f'border:1px solid #1e293b;white-space:nowrap;font-size:12px">{hits}/{runs}<br>'
                        f'<span style="font-size:11px;opacity:.85">{hits / runs:.0%}</span></td>')
         body.append(f'<tr><th style="padding:6px 10px;text-align:left;white-space:nowrap;font-size:13px">{escape(jockey)}</th>'
@@ -11096,12 +11103,98 @@ def _jv_render(owner_id, first, second=None, second_enabled=False):
     st.caption(f"{scope}: rows are jockeys (most races first), columns are venues, and each cell shows top-three finishes / finished races. "
                f"Darker cells are higher by {mode.lower()}. " + " ".join(notes))
     st.markdown("**Top-three finishes by jockey and venue**")
-    st.markdown(
+    st.caption("Tap or click a cell for win rate, average prize, average distance and race timing.")
+    import streamlit.components.v1 as components
+    table = (
         '<div style="overflow-x:auto"><table style="border-collapse:collapse;font-size:13px;color:#f8fafc">'
         f'<thead><tr><th style="padding:6px 8px;text-align:center;font-size:11px;color:#94a3b8;white-space:nowrap">Jockey / Venue</th>{head}</tr></thead>'
-        f'<tbody>{"".join(body)}{foot}</tbody></table></div>',
-        unsafe_allow_html=True,
+        f'<tbody>{"".join(body)}{foot}</tbody></table></div>'
     )
+    components.html(_mxp_page(table), height=int(max(300, 90 + 52 * (len(jockeys) + 2))), scrolling=False)
+
+
+
+# MATRIX_CELL_POPUP_V1
+def _mxp_number(entry, key):
+    value = entry.get(key)
+    return value if isinstance(value, (int, float)) and not isinstance(value, bool) else None
+
+
+def _mxp_pairs(title, entries):
+    from datetime import date
+    finished = [e for e in entries if str(e.get("finished_place") or "").strip().isdecimal()]
+    runs = len(finished)
+    wins = sum(1 for e in finished if str(e.get("finished_place")).strip() == "1")
+    hits = sum(1 for e in finished if str(e.get("finished_place")).strip() in ("1", "2", "3"))
+
+    def average(key, scale=None):
+        values = [v for v in (_mxp_number(e, key) for e in finished) if v is not None]
+        return sum(values) / len(values) if values else None
+
+    def money(value):
+        text = f"{value:,.1f}"
+        return text[:-2] if text.endswith(".0") else text
+
+    prize, distance, interval = average("prize"), average("distance"), average("interval_days")
+    today = date.today()
+    days = sorted(((today - d).days for d in (_ct_date(e.get("date_of_race")) for e in entries) if d is not None))[:3]
+    return [
+        ("Cell", title),
+        ("Races", f"{runs} finished"),
+        ("Win rate", f"{wins / runs:.0%} ({wins}/{runs})" if runs else "N/A"),
+        ("Top 3", f"{hits / runs:.0%} ({hits}/{runs})" if runs else "N/A"),
+        ("Avg prize", money(prize) if prize is not None else "N/A"),
+        ("Avg distance", f"{distance:,.0f} m" if distance is not None else "N/A"),
+        ("Avg days since last race", f"{interval:,.0f} days" if interval is not None else "N/A"),
+        ("Days since latest 3 matches", ", ".join(str(d) for d in days) + " days ago" if days else "N/A"),
+    ]
+
+
+def _mxp_info_attr(title, entries):
+    import json
+    from html import escape
+    return escape(json.dumps([[a, b] for a, b in _mxp_pairs(title, entries)], ensure_ascii=False), quote=True)
+
+
+def _mxp_page(table):
+    script = (
+        "(function(){var panel=document.getElementById('info');var body=document.getElementById('info-body');"
+        "var close=document.getElementById('info-close');var selected=null;"
+        "function hide(){if(selected){selected.classList.remove('sel');selected=null;}panel.style.display='none';}"
+        "function place(el){var r=el.getBoundingClientRect();var w=panel.offsetWidth||260;var h=panel.offsetHeight||230;"
+        "var vw=window.innerWidth||document.documentElement.clientWidth||600;var vh=window.innerHeight||document.documentElement.clientHeight||400;"
+        "var left=Math.min(Math.max(4,r.left+r.width/2-w/2),Math.max(4,vw-w-4));"
+        "var top=r.bottom+6;if(top+h>vh-4){top=r.top-h-6;}top=Math.min(Math.max(4,top),Math.max(4,vh-h-4));"
+        "panel.style.left=left+'px';panel.style.top=top+'px';}"
+        "function show(el){var data;try{data=JSON.parse(el.getAttribute('data-info'));}catch(e){return;}"
+        "if(selected){selected.classList.remove('sel');}selected=el;el.classList.add('sel');"
+        "body.textContent='';data.forEach(function(pair){var row=document.createElement('div');row.className='row';"
+        "var key=document.createElement('span');key.className='key';key.textContent=pair[0];"
+        "var value=document.createElement('span');value.className='value';value.textContent=pair[1];"
+        "row.appendChild(key);row.appendChild(value);body.appendChild(row);});"
+        "panel.style.display='block';place(el);}"
+        "document.addEventListener('click',function(event){var target=event.target;"
+        "var cell=target&&target.closest?target.closest('.cell'):null;"
+        "if(cell){show(cell);}else if(target===close){hide();}"
+        "else if(!(panel.contains&&panel.contains(target))){hide();}});"
+        "})();"
+    )
+    style = (
+        "body{margin:0;padding:8px;background:#111827;color:#f8fafc;font-family:-apple-system,Segoe UI,sans-serif}"
+        ".cell{cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}"
+        ".cell.sel{outline:3px solid #fbbf24;outline-offset:-3px}"
+        "#info{display:none;position:fixed;z-index:10;width:270px;max-width:calc(100vw - 8px);box-sizing:border-box;"
+        "padding:8px 28px 8px 10px;border:1px solid #64748b;border-radius:10px;background:#1e293b;"
+        "box-shadow:0 6px 18px rgba(0,0,0,.55);font-size:13px;line-height:1.4;color:#cbd5e1}"
+        "#info-close{position:absolute;top:2px;right:4px;width:26px;height:26px;border:0;background:transparent;"
+        "color:#94a3b8;font-size:20px;line-height:26px;cursor:pointer;padding:0}"
+        ".row{display:flex;gap:8px;padding:1px 0}.key{min-width:96px;max-width:96px;color:#94a3b8}"
+        ".value{color:#f8fafc;font-weight:600;word-break:break-word}"
+    )
+    return ('<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+            f"<style>{style}</style></head><body>{table}"
+            '<div id="info" role="dialog" aria-live="polite"><button id="info-close" type="button" aria-label="Close">&times;</button>'
+            f'<div id="info-body"></div></div><script>{script}</script></body></html>')
 
 
 def main():
