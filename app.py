@@ -1092,6 +1092,56 @@ def _rt_current(conn, owner_id, template_id, expected):
     return current
 
 
+# BATCH_UPDATE_RACE_TEMPLATE_V1
+def _rtb_apply(conn, owner_id, expected, race_name_id, race_date, program, distance, horses, class_id, venue_id):
+    old_date = parse_race_date(expected.get("race_date"))
+    new_date = race_date.isoformat()
+    st.session_state[f"rtb_count_{owner_id}"] = 0
+    if old_date is None:
+        return 0
+    candidates = conn.execute(
+        "SELECT id, horse_id, date_of_race, previous_race_date, interval_days FROM checklists "
+        "WHERE owner_id=? AND race_name_id=? AND program_number=?",
+        (owner_id, expected.get("race_name_id"), expected.get("program_number")),
+    ).fetchall()
+    matched = [row for row in candidates if parse_race_date(row["date_of_race"]) == old_date]
+    if not matched:
+        return 0
+    date_changed = old_date.isoformat() != new_date
+    if date_changed:
+        matched_ids = {row["id"] for row in matched}
+        blocked = []
+        for horse_id in {row["horse_id"] for row in matched if row["horse_id"] is not None}:
+            others = conn.execute(
+                "SELECT id, date_of_race FROM checklists WHERE owner_id=? AND horse_id=?", (owner_id, horse_id)
+            ).fetchall()
+            if any(other["id"] not in matched_ids and parse_race_date(other["date_of_race"]) == race_date
+                   for other in others):
+                found = conn.execute("SELECT horse_name FROM horses WHERE owner_id=? AND id=?", (owner_id, horse_id)).fetchone()
+                blocked.append(found["horse_name"] if found else f"horse #{horse_id}")
+        if blocked:
+            raise ValueError(
+                f"These horses already have a record on {new_date}: {', '.join(sorted(blocked))}. "
+                "No template or horse record was changed."
+            )
+    for row in matched:
+        interval = calculate_interval_days(new_date, row["previous_race_date"]) if date_changed else row["interval_days"]
+        conn.execute(
+            "UPDATE checklists SET race_name_id=?, date_of_race=?, program_number=?, distance=?, number_of_horses=?, "
+            "race_class_id=?, venue_id=?, interval_days=? WHERE owner_id=? AND id=?",
+            (race_name_id, new_date, int(program), int(distance), int(horses), class_id, venue_id, interval, owner_id, row["id"]),
+        )
+    st.session_state[f"rtb_count_{owner_id}"] = len(matched)
+    return len(matched)
+
+
+def _rtb_notice(owner_id):
+    count = st.session_state.pop(f"rtb_count_{owner_id}", 0)
+    if not count:
+        return " No horse records used this template."
+    return f" {count} horse record(s) using this template were updated as well."
+
+
 def _rt_update(
     owner_id,
     template_id,
@@ -1213,6 +1263,7 @@ def _rt_update(
                 template_id,
             ))
 
+            _rtb_apply(conn, owner_id, expected, race_name_id, race_date, program, distance, horses, class_id, venue_id)
             conn.commit()
 
         except Exception:
@@ -1320,7 +1371,7 @@ def _rt_manage(owner_id):
         initial_date = date.today()
         st.warning('The stored date is invalid. Choose the correct date before saving.')
     initial_date = max(date(1980, 1, 1), min(date(2100, 12, 31), initial_date))
-    st.caption('Edits preserve the template ID and its blog links. Existing checklist records are not changed. Choosing a different race name does not rename the shared Race Names entry.')
+    st.caption('Edits preserve the template ID and its blog links. Saving also updates every horse record that uses this template (same race name, date and program number): race name, date, program number, distance, number of horses, race class and venue. Choosing a different race name does not rename the shared Race Names entry.')
     with st.form(prefix):
         name_id, new_name = _rtn_input(owner_id, prefix + '_race_name', initial_name)
         venue_id = st.selectbox('Venue', venue_ids, index=venue_ids.index(initial_venue), format_func=lambda value: '(Select a venue)' if value is None else venues[value], key=prefix + '_venue')
@@ -1340,6 +1391,7 @@ def _rt_manage(owner_id):
         else:
             _rt_reload(owner_id, selected)
             st.session_state[f'rt_notice_{owner_id}'] = f'Template #{selected} updated.'
+            st.session_state[f'rt_notice_{owner_id}'] += _rtb_notice(owner_id)
             st.rerun()
     with st.expander('Delete Selected Template', expanded=False):
         linked = _rf_rows('SELECT COUNT(*) AS n FROM rf_blog_posts WHERE template_id=?', (selected,))[0]['n']
@@ -6778,6 +6830,7 @@ def render_checklist_review_page():
     _crp_render_trend(owner_id, first_filtered_checklists, second_filtered_checklists, second_filter_enabled)
     _ct_render(owner_id, first_filtered_checklists, second_filtered_checklists, second_filter_enabled)
     _ct_render_venue(owner_id, first_filtered_checklists, second_filtered_checklists, second_filter_enabled)
+    _hb_render(owner_id, first_filtered_checklists, second_filtered_checklists, second_filter_enabled)
     _mx_render(owner_id, first_filtered_checklists, second_filtered_checklists, second_filter_enabled)
     _jv_render(owner_id, first_filtered_checklists, second_filtered_checklists, second_filter_enabled)
     review_metrics = calculate_review_metrics(first_filtered_checklists)
@@ -10478,12 +10531,29 @@ def _hm_distance_buckets(values):
     return mapping, order
 
 
+# HEATMAP_LIGHT_MODE_V1
+def _hm_cell_style(alpha):
+    def mix(channel):
+        return round(255 + (channel - 255) * alpha)
+
+    red, green, blue = mix(59), mix(130), mix(246)
+
+    def linear(value):
+        value = value / 255
+        return value / 12.92 if value <= 0.03928 else ((value + 0.055) / 1.055) ** 2.4
+
+    luminance = 0.2126 * linear(red) + 0.7152 * linear(green) + 0.0722 * linear(blue)
+    white_contrast = 1.05 / (luminance + 0.05)
+    dark_contrast = (luminance + 0.05) / (0.009 + 0.05)
+    colour = "#ffffff" if white_contrast > dark_contrast else "#0f172a"
+    return f"background:rgb({red},{green},{blue});color:{colour}"
+
 def _hm_draw(title, rows, order, axis_title):
     from html import escape
     cells = {(row["Place"], row[axis_title]): row for row in rows}
     peak = max([row["Records"] for row in rows] + [1])
     places = ("1st", "2nd", "3rd")
-    head = "".join(f'<th style="padding:6px 8px;text-align:center;font-weight:600;white-space:nowrap">{escape(label)}</th>' for label in order)
+    head = "".join(f'<th style="padding:6px 8px;text-align:center;font-weight:600;white-space:nowrap;background:#f1f5f9;color:#0f172a;border:1px solid #cbd5e1;">{escape(label)}</th>' for label in order)
     body = []
     for place in places:
         tds = []
@@ -10492,21 +10562,20 @@ def _hm_draw(title, rows, order, axis_title):
             count = row["Records"]
             alpha = 0.06 + 0.84 * count / peak if count else 0.04
             tip = escape(f"{place} | {label}: {count} record(s), {row['Share']:.1%} of top 3")
-            tds.append(f'<td title="{tip}" style="background:rgba(59,130,246,{alpha:.2f});color:#f8fafc;text-align:center;'
-                       f'padding:10px 8px;border:1px solid #1e293b;min-width:44px">{count if count else ""}</td>')
-        body.append(f'<tr><th style="padding:6px 10px;text-align:left;white-space:nowrap">{place}</th>{"".join(tds)}</tr>')
+            tds.append(f'<td title="{tip}" style="{_hm_cell_style(alpha)};text-align:center;'
+                       f'padding:10px 8px;border:1px solid #cbd5e1;min-width:44px">{count if count else ""}</td>')
+        body.append(f'<tr><th style="padding:6px 10px;text-align:left;white-space:nowrap;background:#f1f5f9;color:#0f172a;border:1px solid #cbd5e1;">{place}</th>{"".join(tds)}</tr>')
     totals = []
     for label in order:
         count = sum(cells.get((place, label), {"Records": 0})["Records"] for place in places)
-        totals.append(f'<td style="text-align:center;padding:6px 8px;color:#cbd5e1;border-top:2px solid #334155">{count if count else ""}</td>')
-    body.append(f'<tr><th style="padding:6px 10px;text-align:left;color:#cbd5e1;border-top:2px solid #334155">Top 3</th>{"".join(totals)}</tr>')
+        totals.append(f'<td style="text-align:center;padding:6px 8px;background:#f1f5f9;color:#0f172a;border:1px solid #cbd5e1;border-top:2px solid #64748b">{count if count else ""}</td>')
+    body.append(f'<tr><th style="padding:6px 10px;text-align:left;background:#f1f5f9;color:#0f172a;border:1px solid #cbd5e1;border-top:2px solid #64748b">Top 3</th>{"".join(totals)}</tr>')
     st.markdown(f"**{escape(title)}**")
     st.markdown(
-        '<div style="overflow-x:auto"><table style="border-collapse:collapse;width:100%;font-size:13px;color:#f8fafc">'
-        f'<thead><tr><th></th>{head}</tr></thead><tbody>{"".join(body)}</tbody></table></div>',
+        '<div style="overflow-x:auto"><table style="border-collapse:collapse;width:100%;font-size:13px;color:#0f172a">'
+        f'<thead><tr><th style="background:#f1f5f9;border:1px solid #cbd5e1"></th>{head}</tr></thead><tbody>{"".join(body)}</tbody></table></div>',
         unsafe_allow_html=True,
     )
-
 
 def _hm_records(owner_id, kind, first, second, second_enabled):
     use_second = False
@@ -10579,8 +10648,7 @@ def _hm_render(owner_id, first, second=None, second_enabled=False):
 # TOP3_VENUE_HEATMAP_V1
 def _hm_venue_heat(value, peak):
     alpha = 0.04 + 0.86 * (value / peak if peak else 0.0) if value else 0.04
-    return f"rgba(59,130,246,{alpha:.2f})"
-
+    return _hm_cell_style(alpha)
 
 def _hm_venue(owner_id, first, second=None, second_enabled=False):
     from html import escape
@@ -10616,7 +10684,7 @@ def _hm_venue(owner_id, first, second=None, second_enabled=False):
     st.caption(f"{scope}: {len(ordered)} venue(s) with {minimum}+ finished races, sorted by top-three rate. "
                f"Highest: {best[0]} ({sum(best[1][1:]) / best[1][0]:.0%} of {best[1][0]} races). "
                f"{len(stats) - len(shown)} venue(s) hidden. Only records with a finished place are counted.")
-    head = "".join(f'<th style="padding:6px 8px;text-align:center;white-space:nowrap">{label}</th>'
+    head = "".join(f'<th style="padding:6px 8px;text-align:center;white-space:nowrap;background:#f1f5f9;color:#0f172a;border:1px solid #cbd5e1;">{label}</th>'
                    for label in ("Races", "1st", "2nd", "3rd", "Top 3", "Win rate", "Top-3 rate"))
     body = []
     for name, (runs, one, two, three) in ordered:
@@ -10624,16 +10692,15 @@ def _hm_venue(owner_id, first, second=None, second_enabled=False):
         cells = [(runs, str(runs), peaks["runs"]), (one, str(one), peaks["count"]), (two, str(two), peaks["count"]),
                  (three, str(three), peaks["count"]), (top3, str(top3), peaks["top3"]),
                  (one / runs, f"{one / runs:.0%}", 1.0), (top3 / runs, f"{top3 / runs:.0%}", 1.0)]
-        tds = "".join(f'<td style="background:{_hm_venue_heat(value, peak)};color:#f8fafc;text-align:center;padding:9px 8px;'
-                      f'border:1px solid #1e293b;min-width:52px">{escape(text)}</td>' for value, text, peak in cells)
-        body.append(f'<tr><th style="padding:6px 10px;text-align:left;white-space:nowrap">{escape(name)}</th>{tds}</tr>')
+        tds = "".join(f'<td style="{_hm_venue_heat(value, peak)};text-align:center;padding:9px 8px;'
+                      f'border:1px solid #cbd5e1;min-width:52px">{escape(text)}</td>' for value, text, peak in cells)
+        body.append(f'<tr><th style="padding:6px 10px;text-align:left;white-space:nowrap;background:#f1f5f9;color:#0f172a;border:1px solid #cbd5e1;">{escape(name)}</th>{tds}</tr>')
     st.markdown("**Top-three finishes by venue**")
     st.markdown(
-        '<div style="overflow-x:auto"><table style="border-collapse:collapse;width:100%;font-size:13px;color:#f8fafc">'
-        f'<thead><tr><th></th>{head}</tr></thead><tbody>{"".join(body)}</tbody></table></div>',
+        '<div style="overflow-x:auto"><table style="border-collapse:collapse;width:100%;font-size:13px;color:#0f172a">'
+        f'<thead><tr><th style="background:#f1f5f9;border:1px solid #cbd5e1"></th>{head}</tr></thead><tbody>{"".join(body)}</tbody></table></div>',
         unsafe_allow_html=True,
     )
-
 
 # CONDITION_TIMELINE_V1
 def _ct_date(value):
@@ -11137,20 +11204,29 @@ def _mxp_pairs(title, entries):
         return text[:-2] if text.endswith(".0") else text
 
     prize, distance, interval = average("prize"), average("distance"), average("interval_days")
+
+    def mean_odds(items):
+        values = [v for v in (_mxp_number(e, "odds") for e in items) if v is not None]
+        return sum(values) / len(values) if values else None
+
+    odds_all = mean_odds(finished)
+    odds_top = mean_odds([e for e in finished if str(e.get("finished_place")).strip() in ("1", "2", "3")])
     today = date.today()
-    days = sorted(((today - d).days for d in (_ct_date(e.get("date_of_race")) for e in entries) if d is not None))[:3]
+    top_dates = [d for d in (_ct_date(e.get("date_of_race")) for e in finished
+                             if str(e.get("finished_place")).strip() in ("1", "2", "3")) if d is not None]
+    latest = max(top_dates, default=None)
     return [
         ("Cell", title),
         ("Races", f"{runs} finished"),
         ("Win rate", f"{wins / runs:.0%} ({wins}/{runs})" if runs else "N/A"),
         ("Top 3", f"{hits / runs:.0%} ({hits}/{runs})" if runs else "N/A"),
+        ("Avg odds", f"{odds_all:,.1f}" if odds_all is not None else "N/A"),
+        ("Avg odds (top 3)", f"{odds_top:,.1f}" if odds_top is not None else "N/A"),
         ("Avg prize", money(prize) if prize is not None else "N/A"),
         ("Avg distance", f"{distance:,.0f} m" if distance is not None else "N/A"),
         ("Avg days since last race", f"{interval:,.0f} days" if interval is not None else "N/A"),
-        ("Days since latest 3 matches", ", ".join(str(d) for d in days) + " days ago" if days else "N/A"),
+        ("Days since latest top 3", f"{(today - latest).days} days ago ({latest.isoformat()})" if latest else "No top 3 yet"),
     ]
-
-
 def _mxp_info_attr(title, entries):
     import json
     from html import escape
@@ -11203,13 +11279,13 @@ def _cv_reset_review_view(owner_id):
     prefixes = (
         "review_stacked_count_charts_", "review_weight_standard_distribution_", "review_heatmap_",
         "review_prize_over_time_", "review_condition_timeline_", "review_matrix_",
-        "review_jockey_venue_", "review_results_table_",
+        "review_jockey_venue_", "review_results_table_", "review_horse_birthday_timeline_",
     )
     defaults = {
         "review_matrix_mode_": "Top-3 rate", "review_jockey_venue_mode_": "Top-3 rate",
         "review_heatmap_venue_minimum_": 3, "review_matrix_minimum_": 1,
         "review_jockey_venue_cell_minimum_": 1, "review_jockey_venue_jockey_minimum_": 3,
-        "review_jockey_venue_jockey_limit_": 20,
+        "review_jockey_venue_jockey_limit_": 20, "review_horse_birthday_timeline_minimum_": 2, "review_horse_birthday_timeline_limit_": 20,
     }
     suffix = f"_{owner_id}"
     for key in list(st.session_state.keys()):
@@ -11223,6 +11299,136 @@ def _cv_reset_review_view(owner_id):
             st.session_state[key] = False
         else:
             st.session_state.pop(key, None)
+
+# HORSE_BIRTHDAY_TIMELINE_V2
+def _hb_render(owner_id, first, second=None, second_enabled=False):
+    if not st.checkbox("Show horse birthday timeline by jockey", value=False, key=f"review_horse_birthday_timeline_visible_{owner_id}"):
+        return
+    from datetime import date
+    from html import escape
+    import streamlit.components.v1 as components
+    use_second = False
+    if second_enabled:
+        use_second = st.checkbox("Use second-filter results for the horse birthday timeline", value=False,
+                                 key=f"review_horse_birthday_timeline_second_{owner_id}")
+    records = second if use_second and second is not None else first
+    minimum_col, limit_col = st.columns(2)
+    with minimum_col:
+        minimum = int(st.number_input("Minimum horses per jockey", min_value=1, max_value=1000, value=2, step=1,
+                                      key=f"review_horse_birthday_timeline_minimum_{owner_id}"))
+    with limit_col:
+        limit = int(st.number_input("Maximum jockeys shown", min_value=1, max_value=100, value=20, step=1,
+                                    key=f"review_horse_birthday_timeline_limit_{owner_id}"))
+    birthdays = _bd_birthday_map_cached(owner_id)
+    races, no_birthday, skipped = {}, set(), 0
+    for entry in records:
+        jockey = str(entry.get("jockey_name") or "").strip()
+        horse_id = entry.get("horse_id")
+        race_day = _ct_date(entry.get("date_of_race"))
+        if not jockey or horse_id is None or race_day is None:
+            skipped += 1
+            continue
+        birthday = birthdays.get(horse_id)
+        if birthday is None:
+            no_birthday.add(horse_id)
+            continue
+        races.setdefault(jockey, {}).setdefault(horse_id, []).append((race_day, birthday, entry))
+    scope = "Second filter" if use_second else "First filter"
+    eligible = [j for j, horses in races.items() if len(horses) >= minimum]
+    jockeys = sorted(eligible, key=lambda j: (-len(races[j]), j.casefold()))[:limit]
+    if not jockeys:
+        st.info(f"No jockey has {minimum} or more horses with a registered birthday under these conditions.")
+        return
+    months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+    base = date(2000, 1, 1)
+    left, right, top, bottom = 130, 170, 14, 34
+    width = 960
+    plot = width - left - right
+
+    def x_of(day):
+        return left + plot * (date(2000, day.month, day.day) - base).days / 365
+
+    groups, heights = {}, []
+    for jockey in jockeys:
+        stacks = {}
+        for horse_id, items in races[jockey].items():
+            birthday = items[0][1]
+            stacks.setdefault((birthday.month, birthday.day), []).extend(
+                (horse_id, race_day, birthday, entry) for race_day, birthday, entry in sorted(items, key=lambda item: item[0]))
+        groups[jockey] = stacks
+        heights.append(max(44, 14 + 9 * max((len(v) for v in stacks.values()), default=1)))
+    height = top + bottom + sum(heights)
+    parts = [f'<svg viewBox="0 0 {width} {height}" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;display:block" '
+             f'role="img" aria-label="Horse birthdays by jockey, ignoring year">']
+    for index, month in enumerate(months):
+        start = (date(2000, index + 1, 1) - base).days
+        end = (date(2000, index + 2, 1) - base).days if index < 11 else 366
+        x1, x2 = left + plot * start / 365, left + plot * end / 365
+        if index % 2 == 0:
+            parts.append(f'<rect x="{x1:.1f}" y="{top}" width="{x2 - x1:.1f}" height="{height - top - bottom + 6}" fill="#1e293b" opacity="0.55"/>')
+        parts.append(f'<text x="{(x1 + x2) / 2:.1f}" y="{height - 10}" text-anchor="middle" fill="#cbd5e1" font-size="11">{month}</text>')
+    offset = top
+    for row, jockey in enumerate(jockeys):
+        band = heights[row]
+        y_mid = offset + band / 2
+        horses = races[jockey]
+        counts = {}
+        for items in horses.values():
+            month = items[0][1].month
+            counts[month] = counts.get(month, 0) + 1
+        peak_month = min(counts, key=lambda m: (-counts[m], m))
+        peak = f"{months[peak_month - 1]}: {counts[peak_month]}/{len(horses)} horses"
+        name = jockey if len(jockey) <= 17 else jockey[:16] + "…"
+        parts.append(f'<line x1="{left}" x2="{width - right}" y1="{y_mid:.1f}" y2="{y_mid:.1f}" stroke="#334155" stroke-width="1"/>')
+        parts.append(f'<text x="{left - 8}" y="{y_mid + 4:.1f}" text-anchor="end" fill="#f8fafc" font-size="12"><title>{escape(jockey)}</title>{escape(name)}</text>')
+        parts.append(f'<text x="{width - right + 10}" y="{y_mid + 4:.1f}" fill="#cbd5e1" font-size="11">{escape(peak)}</text>')
+        for (month, day_of_month), stack in groups[jockey].items():
+            count = len(stack)
+            step = min(9, (band - 14) / max(count, 1))
+            for index, (horse_id, race_day, birthday, entry) in enumerate(stack):
+                x = x_of(birthday)
+                y = y_mid + (index - (count - 1) / 2) * step
+                place_text = str(entry.get("finished_place") or "").strip()
+                place = int(place_text) if place_text.isdecimal() else None
+                colour = "#34d399" if place is not None and place <= 3 else ("#94a3b8" if place is not None else "none")
+                stroke = "#f8fafc" if place is None else "#0f172a"
+                horse = str(entry.get("horse_name") or "").strip() or f"Horse #{horse_id}"
+                prize = entry.get("prize")
+                distance = entry.get("distance")
+                days = (race_day - birthday).days
+                pairs = [
+                    ("Horse", horse), ("Race date", race_day.isoformat()),
+                    ("Race", str(entry.get("race_name") or "").strip()),
+                    ("Place", place_text if place_text else "No finished place recorded"),
+                    ("Prize", f"¥{prize:,.0f}" if isinstance(prize, (int, float)) and not isinstance(prize, bool) and prize > 0 else ""),
+                    ("Venue", str(entry.get("venue_name") or "").strip()),
+                    ("Distance", f"{int(distance)} m" if isinstance(distance, (int, float)) and distance > 0 else ""),
+                    ("Birthday", birthday.isoformat()),
+                    ("Days from birthday", f"{days:,} days ({days / 365.25:.1f} years)"),
+                    ("Jockey", jockey),
+                ]
+                label = f"{horse} | {race_day.isoformat()} | place {place_text or '-'} | born {birthday.isoformat()}"
+                parts.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="4.5" fill="{colour}" stroke="{stroke}" stroke-width="1.2"><title>{escape(label)}</title></circle>')
+                parts.append(f'<circle class="hit" cx="{x:.1f}" cy="{y:.1f}" r="9" fill="transparent" data-info="{_ct_info_attr(pairs)}"></circle>')
+        offset += band
+    parts.append("</svg>")
+    legend = ('<div style="display:flex;gap:16px;flex-wrap:wrap;font-size:12px;color:#cbd5e1;margin:6px 0 2px">'
+              '<span><span style="color:#34d399">&#9679;</span> top 3 finish</span>'
+              '<span><span style="color:#94a3b8">&#9679;</span> 4th or lower</span>'
+              '<span><span style="color:#f8fafc">&#9675;</span> no finished place recorded</span>'
+              '<span>One dot per race, placed by the horse&#39;s birth month and day (year ignored). Tap a dot for details.</span></div>')
+    html = _ct_touch_page("Horse birthdays by jockey (month and day only)", legend, "".join(parts))
+    notes = []
+    if len(eligible) > len(jockeys):
+        notes.append(f"{len(eligible) - len(jockeys)} more jockey(s) not shown (limit {limit}).")
+    if no_birthday:
+        notes.append(f"{len(no_birthday)} horse(s) without a registered birthday are not drawn.")
+    if skipped:
+        notes.append(f"{skipped} record(s) without a jockey, horse or race date are skipped.")
+    st.caption(f"{scope}: rows are jockeys; each dot is one race, placed by the horse's birth month and day (year ignored), so a "
+               "jockey whose horses share a birth season shows a cluster. Dots of the same horse stack vertically. " + " ".join(notes))
+    components.html(html, height=int(max(height + 90, 300)), scrolling=False)
+
 
 def main():
     _review_was_logged_in = bool(st.session_state.get('logged_in', False))
