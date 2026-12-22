@@ -10548,8 +10548,87 @@ def _hm_cell_style(alpha):
     colour = "#ffffff" if white_contrast > dark_contrast else "#0f172a"
     return f"background:rgb({red},{green},{blue});color:{colour}"
 
-def _hm_draw(title, rows, order, axis_title):
+# HEATMAP_TOOLTIPS_V1
+def _hmt_pairs(title, headline, entries, with_distance):
+    from datetime import date
+
+    def numbers(key):
+        return [e.get(key) for e in entries
+                if isinstance(e.get(key), (int, float)) and not isinstance(e.get(key), bool)]
+
+    def average(key):
+        values = numbers(key)
+        return sum(values) / len(values) if values else None
+
+    prize, interval, distance = average("prize"), average("interval_days"), average("distance")
+    dates = [d for d in (_ct_date(e.get("date_of_race")) for e in entries) if d is not None]
+    latest = max(dates, default=None)
+    pairs = [("Cell", title)] + list(headline) + [
+        ("Top-3 records used", str(len(entries))),
+        ("Avg prize (top 3)", f"¥{prize:,.0f}" if prize is not None else "N/A"),
+        ("Avg days since last race (top 3)", f"{interval:,.0f} days" if interval is not None else "N/A"),
+        ("Days since latest top 3", f"{(date.today() - latest).days} days ago ({latest.isoformat()})" if latest else "N/A"),
+    ]
+    if with_distance:
+        pairs.append(("Avg distance (top 3)", f"{distance:,.0f} m" if distance is not None else "N/A"))
+    return pairs
+
+
+def _hmt_attr(title, headline, entries, with_distance):
+    import json
     from html import escape
+    return escape(json.dumps([[a, b] for a, b in _hmt_pairs(title, headline, entries, with_distance)], ensure_ascii=False), quote=True)
+
+
+def _hmt_page(table):
+    script = (
+        "(function(){var panel=document.getElementById('info');var body=document.getElementById('info-body');"
+        "var close=document.getElementById('info-close');var selected=null;var pinned=false;"
+        "function hide(){if(selected){selected.classList.remove('sel');selected=null;}pinned=false;panel.style.display='none';}"
+        "function place(el){var r=el.getBoundingClientRect();var w=panel.offsetWidth||280;var h=panel.offsetHeight||220;"
+        "var vw=window.innerWidth||document.documentElement.clientWidth||600;var vh=window.innerHeight||document.documentElement.clientHeight||400;"
+        "var left=Math.min(Math.max(4,r.left+r.width/2-w/2),Math.max(4,vw-w-4));"
+        "var top=r.bottom+6;if(top+h>vh-4){top=r.top-h-6;}top=Math.min(Math.max(4,top),Math.max(4,vh-h-4));"
+        "panel.style.left=left+'px';panel.style.top=top+'px';}"
+        "function show(el,pin){var data;try{data=JSON.parse(el.getAttribute('data-info'));}catch(e){return;}"
+        "if(selected){selected.classList.remove('sel');}selected=el;el.classList.add('sel');pinned=!!pin;"
+        "body.textContent='';data.forEach(function(pair){var row=document.createElement('div');row.className='row';"
+        "var key=document.createElement('span');key.className='key';key.textContent=pair[0];"
+        "var value=document.createElement('span');value.className='value';value.textContent=pair[1];"
+        "row.appendChild(key);row.appendChild(value);body.appendChild(row);});"
+        "panel.style.pointerEvents=pinned?'auto':'none';panel.style.display='block';place(el);}"
+        "document.addEventListener('click',function(event){var target=event.target;"
+        "var cell=target&&target.closest?target.closest('.cell'):null;"
+        "if(cell){show(cell,true);}else if(target===close){hide();}"
+        "else if(!(panel.contains&&panel.contains(target))){hide();}});"
+        "var canHover=window.matchMedia&&window.matchMedia('(hover: hover)').matches;"
+        "if(canHover){document.addEventListener('mouseover',function(event){if(pinned){return;}"
+        "var cell=event.target&&event.target.closest?event.target.closest('.cell'):null;if(cell&&cell!==selected){show(cell,false);}});"
+        "document.addEventListener('mouseout',function(event){if(pinned){return;}"
+        "var next=event.relatedTarget;var cell=next&&next.closest?next.closest('.cell'):null;if(!cell){hide();}});}"
+        "})();"
+    )
+    style = (
+        "body{margin:0;padding:4px;background:transparent;color:#0f172a;font-family:-apple-system,Segoe UI,sans-serif}"
+        ".cell{cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}"
+        ".cell.sel{outline:3px solid #f59e0b;outline-offset:-3px}"
+        "#info{display:none;position:fixed;z-index:10;width:290px;max-width:calc(100vw - 8px);box-sizing:border-box;"
+        "padding:8px 28px 8px 10px;border:1px solid #64748b;border-radius:10px;background:#1e293b;"
+        "box-shadow:0 6px 18px rgba(0,0,0,.45);font-size:13px;line-height:1.4;color:#cbd5e1}"
+        "#info-close{position:absolute;top:2px;right:4px;width:26px;height:26px;border:0;background:transparent;"
+        "color:#94a3b8;font-size:20px;line-height:26px;cursor:pointer;padding:0}"
+        ".row{display:flex;gap:8px;padding:1px 0}.key{min-width:112px;max-width:112px;color:#94a3b8}"
+        ".value{color:#f8fafc;font-weight:600;word-break:break-word}"
+    )
+    return ('<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+            f"<style>{style}</style></head><body>{table}"
+            '<div id="info" role="dialog" aria-live="polite"><button id="info-close" type="button" aria-label="Close">&times;</button>'
+            f'<div id="info-body"></div></div><script>{script}</script></body></html>')
+
+def _hm_draw(title, rows, order, axis_title, groups=None, with_distance=True):
+    from html import escape
+    import streamlit.components.v1 as components
+    groups = groups or {}
     cells = {(row["Place"], row[axis_title]): row for row in rows}
     peak = max([row["Records"] for row in rows] + [1])
     places = ("1st", "2nd", "3rd")
@@ -10561,22 +10640,31 @@ def _hm_draw(title, rows, order, axis_title):
             row = cells.get((place, label), {"Records": 0, "Share": 0.0})
             count = row["Records"]
             alpha = 0.06 + 0.84 * count / peak if count else 0.04
-            tip = escape(f"{place} | {label}: {count} record(s), {row['Share']:.1%} of top 3")
-            tds.append(f'<td title="{tip}" style="{_hm_cell_style(alpha)};text-align:center;'
+            entries = groups.get((place, label), [])
+            extra = ""
+            if entries:
+                info = _hmt_attr(f"{place} | {label}", [(axis_title, label), ("Place", place), ("Records", f"{count} ({row['Share']:.1%} of top 3)")], entries, with_distance)
+                extra = f' class="cell" data-info="{info}"'
+            tds.append(f'<td{extra} style="{_hm_cell_style(alpha)};text-align:center;'
                        f'padding:10px 8px;border:1px solid #cbd5e1;min-width:44px">{count if count else ""}</td>')
         body.append(f'<tr><th style="padding:6px 10px;text-align:left;white-space:nowrap;background:#f1f5f9;color:#0f172a;border:1px solid #cbd5e1;">{place}</th>{"".join(tds)}</tr>')
     totals = []
     for label in order:
         count = sum(cells.get((place, label), {"Records": 0})["Records"] for place in places)
-        totals.append(f'<td style="text-align:center;padding:6px 8px;background:#f1f5f9;color:#0f172a;border:1px solid #cbd5e1;border-top:2px solid #64748b">{count if count else ""}</td>')
+        entries = [e for place in places for e in groups.get((place, label), [])]
+        extra = ""
+        if entries:
+            info = _hmt_attr(f"Top 3 | {label}", [(axis_title, label), ("Top-3 finishes", str(count))], entries, with_distance)
+            extra = f' class="cell" data-info="{info}"'
+        totals.append(f'<td{extra} style="text-align:center;padding:6px 8px;background:#f1f5f9;color:#0f172a;border:1px solid #cbd5e1;border-top:2px solid #64748b">{count if count else ""}</td>')
     body.append(f'<tr><th style="padding:6px 10px;text-align:left;background:#f1f5f9;color:#0f172a;border:1px solid #cbd5e1;border-top:2px solid #64748b">Top 3</th>{"".join(totals)}</tr>')
     st.markdown(f"**{escape(title)}**")
-    st.markdown(
+    st.caption("Hover (PC) or tap a number for average prize, days since latest top 3 and more.")
+    table = (
         '<div style="overflow-x:auto"><table style="border-collapse:collapse;width:100%;font-size:13px;color:#0f172a">'
-        f'<thead><tr><th style="background:#f1f5f9;border:1px solid #cbd5e1"></th>{head}</tr></thead><tbody>{"".join(body)}</tbody></table></div>',
-        unsafe_allow_html=True,
+        f'<thead><tr><th style="background:#f1f5f9;border:1px solid #cbd5e1"></th>{head}</tr></thead><tbody>{"".join(body)}</tbody></table></div>'
     )
-
+    components.html(_hmt_page(table), height=int(max(340, 90 + 48 * (len(places) + 1))), scrolling=False)
 def _hm_records(owner_id, kind, first, second, second_enabled):
     use_second = False
     if second_enabled:
@@ -10600,6 +10688,9 @@ def _hm_distance(owner_id, first, second=None, second_enabled=False):
     counts = {(names[str(e["finished_place"]).strip()], mapping[int(d)]): 0 for e, d in usable}
     for e, d in usable:
         counts[(names[str(e["finished_place"]).strip()], mapping[int(d)])] += 1
+    groups = {}
+    for e, d in usable:
+        groups.setdefault((names[str(e["finished_place"]).strip()], mapping[int(d)]), []).append(e)
     rows = [{"Place": place, "Distance": label, "Records": counts.get((place, label), 0),
              "Share": counts.get((place, label), 0) / len(usable),
              "Label": str(counts.get((place, label), 0)) if counts.get((place, label), 0) else ""}
@@ -10610,8 +10701,7 @@ def _hm_distance(owner_id, first, second=None, second_enabled=False):
     best = max(totals, key=totals.get)
     st.caption(f"{scope}: {len(usable)} top-three finishes of {total} matching records. Most top-three finishes: {best} ({totals[best]}). "
                f"{len(top3) - len(usable)} top-three records without a distance are excluded. Each record is one checklist.")
-    _hm_draw("Top-three finishes by distance", rows, order, "Distance")
-
+    _hm_draw("Top-three finishes by distance", rows, order, "Distance", groups=groups, with_distance=False)
 
 def _hm_odds(owner_id, first, second=None, second_enabled=False):
     if not st.checkbox("Show top-three odds heatmap", value=False, key=f"review_heatmap_odds_visible_{owner_id}"):
@@ -10624,9 +10714,11 @@ def _hm_odds(owner_id, first, second=None, second_enabled=False):
     order = [name for _, name in _HM_ODDS_EDGES]
     names = {"1": "1st", "2": "2nd", "3": "3rd"}
     counts = {}
+    groups = {}
     for e in usable:
         key = (names[str(e["finished_place"]).strip()], _hm_odds_bucket(float(e["odds"])))
         counts[key] = counts.get(key, 0) + 1
+        groups.setdefault(key, []).append(e)
     rows = [{"Place": place, "Odds": label, "Records": counts.get((place, label), 0),
              "Share": counts.get((place, label), 0) / len(usable),
              "Label": str(counts.get((place, label), 0)) if counts.get((place, label), 0) else ""}
@@ -10637,8 +10729,7 @@ def _hm_odds(owner_id, first, second=None, second_enabled=False):
     best = max(totals, key=totals.get)
     st.caption(f"{scope}: {len(usable)} top-three finishes of {total} matching records. Most top-three finishes at odds {best} ({totals[best]}). "
                f"{len(top3) - len(usable)} top-three records without odds are excluded.")
-    _hm_draw("Top-three finishes by odds", rows, order, "Odds")
-
+    _hm_draw("Top-three finishes by odds", rows, order, "Odds", groups=groups, with_distance=True)
 
 def _hm_render(owner_id, first, second=None, second_enabled=False):
     _hm_distance(owner_id, first, second, second_enabled)
@@ -10662,7 +10753,7 @@ def _hm_venue(owner_id, first, second=None, second_enabled=False):
     minimum = int(st.number_input("Minimum finished races per venue", min_value=1, max_value=1000, value=3, step=1,
                                   key=f"review_heatmap_venue_minimum_{owner_id}",
                                   help="Venues with fewer finished races are hidden because their rates are unreliable."))
-    stats = {}
+    stats, members = {}, {}
     for entry in records:
         place = str(entry.get("finished_place") or "").strip()
         if not place.isdecimal():
@@ -10672,6 +10763,7 @@ def _hm_venue(owner_id, first, second=None, second_enabled=False):
         row[0] += 1
         if place in ("1", "2", "3"):
             row[int(place)] += 1
+            members.setdefault(name, {"1": [], "2": [], "3": []})[place].append(entry)
     shown = {name: row for name, row in stats.items() if row[0] >= minimum}
     scope = "Second filter" if use_second else "First filter"
     if not shown:
@@ -10692,16 +10784,28 @@ def _hm_venue(owner_id, first, second=None, second_enabled=False):
         cells = [(runs, str(runs), peaks["runs"]), (one, str(one), peaks["count"]), (two, str(two), peaks["count"]),
                  (three, str(three), peaks["count"]), (top3, str(top3), peaks["top3"]),
                  (one / runs, f"{one / runs:.0%}", 1.0), (top3 / runs, f"{top3 / runs:.0%}", 1.0)]
-        tds = "".join(f'<td style="{_hm_venue_heat(value, peak)};text-align:center;padding:9px 8px;'
-                      f'border:1px solid #cbd5e1;min-width:52px">{escape(text)}</td>' for value, text, peak in cells)
+        by_place = members.get(name, {"1": [], "2": [], "3": []})
+        top_entries = by_place["1"] + by_place["2"] + by_place["3"]
+        scopes = [top_entries, by_place["1"], by_place["2"], by_place["3"], top_entries, by_place["1"], top_entries]
+        tds = []
+        for column, ((value, text, peak), entries) in enumerate(zip(cells, scopes)):
+            extra = ""
+            if entries:
+                label = ("Races", "1st", "2nd", "3rd", "Top 3", "Win rate", "Top-3 rate")[column]
+                info = _hmt_attr(f"{name} | {label}", [("Venue", name), (label, text), ("Finished races", str(runs))], entries, True)
+                extra = f' class="cell" data-info="{info}"'
+            tds.append(f'<td{extra} style="{_hm_venue_heat(value, peak)};text-align:center;padding:9px 8px;'
+                       f'border:1px solid #cbd5e1;min-width:52px">{escape(text)}</td>')
+        tds = "".join(tds)
         body.append(f'<tr><th style="padding:6px 10px;text-align:left;white-space:nowrap;background:#f1f5f9;color:#0f172a;border:1px solid #cbd5e1;">{escape(name)}</th>{tds}</tr>')
+    import streamlit.components.v1 as components
     st.markdown("**Top-three finishes by venue**")
-    st.markdown(
+    st.caption("Hover (PC) or tap a number for average prize, days since latest top 3 and more (based on the venue's top-three records).")
+    table = (
         '<div style="overflow-x:auto"><table style="border-collapse:collapse;width:100%;font-size:13px;color:#0f172a">'
-        f'<thead><tr><th style="background:#f1f5f9;border:1px solid #cbd5e1"></th>{head}</tr></thead><tbody>{"".join(body)}</tbody></table></div>',
-        unsafe_allow_html=True,
+        f'<thead><tr><th style="background:#f1f5f9;border:1px solid #cbd5e1"></th>{head}</tr></thead><tbody>{"".join(body)}</tbody></table></div>'
     )
-
+    components.html(_hmt_page(table), height=int(max(340, 90 + 48 * (len(ordered) + 1))), scrolling=False)
 # CONDITION_TIMELINE_V1
 def _ct_date(value):
     parser = globals().get("parse_race_date")
