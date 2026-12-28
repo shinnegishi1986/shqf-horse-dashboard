@@ -5882,7 +5882,6 @@ def render_checklist_editor(entry, owner_id, horses, horse_owners, jockeys, trai
     existing_date = parse_race_date(entry.get('date_of_race')) or date.today()
     existing_previous_race_date = parse_race_date(entry.get('previous_race_date'))
     _bd_editor_template_loaders(owner_id, entry)
-    edit_horse_weight, edit_previous_weight, edit_weight_change = _uw_live_weights(owner_id, entry)
     with st.form(f"edit_checklist_form_{entry['id']}"):
         edit_horse_idx, cru_new_horse_id = _crf_reference('Horse', owner_id, entry['id'], 'horse_id', horse_options, horse_ids, entry.get('horse_id'))
         edit_horse_owner_idx, cru_new_horse_owner_id = _crf_reference('Horse Owner', owner_id, entry['id'], 'horse_owner_id', horse_owner_options, horse_owner_ids, entry.get('horse_owner_id'))
@@ -5907,6 +5906,7 @@ def render_checklist_editor(entry, owner_id, horses, horse_owners, jockeys, trai
         else:
             st.info(f'Days Since Last Race: {edit_interval_days_preview} day(s)')
         edit_birthday = _bd_editor_birthday_input(owner_id, entry, edit_date)
+        edit_weight_change = st.number_input('Weight Change (kg) (optional)', min_value=-999.9, max_value=999.9, value=float(entry.get('weight_change') or 0.0), step=0.1, help='Enter a negative value for weight loss. For weight gain, enter the number without a + sign.', key=_pw_editor_keys(owner_id, entry['id'])['change'])
         edit_memo = st.text_area('Memo', value=entry.get('memo') or '')
         edit_finished_place = st.text_input('Finished Place', value=entry.get('finished_place') or '')
         col1, col2 = st.columns(2)
@@ -5918,6 +5918,8 @@ def render_checklist_editor(entry, owner_id, horses, horse_owners, jockeys, trai
         with col2:
             edit_bracket_number = st.number_input('Bracket Number (枠番)', min_value=0, max_value=8, value=int(entry.get('bracket_number') or 0))
             edit_horse_number = st.number_input('Horse Number (馬番)', min_value=0, max_value=18, value=int(entry.get('horse_number') or 0))
+            edit_horse_weight = st.number_input('Horse Weight (kg)', min_value=0.0, max_value=999.9, value=float(entry.get('horse_weight') or 0.0), step=0.1, key=_pw_editor_keys(owner_id, entry['id'])['weight'])
+            edit_previous_weight = _pw_editor_previous_input(owner_id, entry)
             clear_stored_horse_weight = st.checkbox('Clear stored horse weight', value=False, key=f"review_clear_horse_weight_{owner_id}_{entry['id']}", help='Leave unchecked to preserve the stored weight when the weight input is empty or zero.')
         st.write('Checklist criteria:')
         edit_checklist_data = {}
