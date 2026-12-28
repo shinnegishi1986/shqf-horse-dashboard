@@ -3100,7 +3100,7 @@ def second_filter_widget_load_version_key(owner_id, field_name):
 
 # OPTIONAL_DISTANCE_AND_INTERVAL_FILTERS_V1
 def get_filter_defaults():
-    return {'horse_id': None, 'horse_owner_id': None, 'jockey_id': None, 'previous_jockey_id': None, 'trainer_id': None, 'breeding_farm_id': None, 'stallion_id': None, 'broodmare_sire_id': None, 'venue_ids': [], 'previous_venue_id': None, 'race_name_id': None, 'memo_keyword': '', 'program_number': 0, 'number_of_horses': 0, 'odds_from': 0.0, 'odds_to': 999.9, 'prize_from': 0.0, 'prize_to': 1000000000.0, 'criteria': [], 'criteria_mode': 'AND', 'distance_from': 0, 'distance_to': 5000, 'previous_distance_from': 0, 'previous_distance_to': 5000, 'interval_days_from': 0, 'interval_days_to': 9999, 'enable_weight_change_filter': False, 'weight_change_from': -999.9, 'weight_change_to': 999.9, 'date_from': None, 'date_to': None, 'places': [], 'exclude_places': [], 'enable_bracket_filter': False, 'bracket_from': 1, 'bracket_to': 8, 'enable_horse_filter': False, 'horse_from': 1, 'horse_to': 18, 'enable_weight_filter': False, 'weight_from': 0.0, 'weight_to': 999.9, 'page_size': 50, 'page_number': 1, 'enable_distance_filter': False, 'enable_previous_distance_filter': False, 'enable_interval_days_filter': False, 'race_class_id': None}
+    return {'horse_id': None, 'horse_owner_id': None, 'jockey_id': None, 'previous_jockey_id': None, 'trainer_id': None, 'breeding_farm_id': None, 'stallion_id': None, 'broodmare_sire_id': None, 'venue_ids': [], 'previous_venue_id': None, 'race_name_id': None, 'memo_keyword': '', 'program_number': 0, 'number_of_horses': 0, 'odds_from': 0.0, 'odds_to': 999.9, 'prize_from': 0.0, 'prize_to': 1000000000.0, 'criteria': [], 'criteria_mode': 'AND', 'distance_from': 0, 'distance_to': 5000, 'previous_distance_from': 0, 'previous_distance_to': 5000, 'interval_days_from': 0, 'interval_days_to': 9999, 'enable_weight_change_filter': False, 'weight_change_from': -999.9, 'weight_change_to': 999.9, 'date_from': None, 'date_to': None, 'places': [], 'exclude_places': [], 'enable_bracket_filter': False, 'bracket_from': 1, 'bracket_to': 8, 'enable_horse_filter': False, 'horse_from': 1, 'horse_to': 18, 'enable_weight_filter': False, 'weight_from': 0.0, 'weight_to': 999.9, 'page_size': 50, 'page_number': 1, 'enable_distance_filter': False, 'enable_previous_distance_filter': False, 'enable_interval_days_filter': False, 'race_class_id': None, 'breeding_region_id': None}
 
 
 
@@ -3141,7 +3141,7 @@ def initialize_second_filter_defaults(owner_id):
 def reset_filter_values(owner_id):
     defaults = get_filter_defaults()
     defaults['active_filter_title'] = ''
-    selectbox_fields = ['horse_id', 'horse_owner_id', 'jockey_id', 'previous_jockey_id', 'trainer_id', 'breeding_farm_id', 'stallion_id', 'broodmare_sire_id', 'previous_venue_id', 'race_name_id', 'race_class_id']
+    selectbox_fields = ['horse_id', 'horse_owner_id', 'jockey_id', 'previous_jockey_id', 'trainer_id', 'breeding_farm_id', 'stallion_id', 'broodmare_sire_id', 'previous_venue_id', 'race_name_id', 'race_class_id', 'breeding_region_id']
     for key_name, default_value in defaults.items():
         st.session_state[saved_filter_key(owner_id, key_name)] = default_value
     for field_name in selectbox_fields:
@@ -3830,7 +3830,7 @@ def collect_current_filter_data(owner_id):
         return st.session_state.get(saved_filter_key(owner_id, key), default)
     date_from = get_value('date_from')
     date_to = get_value('date_to')
-    return {'horse_id': get_value('horse_id', None), 'horse_owner_id': get_value('horse_owner_id', None), 'jockey_id': get_value('jockey_id', None), 'previous_jockey_id': get_value('previous_jockey_id', None), 'trainer_id': get_value('trainer_id', None), 'breeding_farm_id': get_value('breeding_farm_id', None), 'stallion_id': get_value('stallion_id', None), 'broodmare_sire_id': get_value('broodmare_sire_id', None), 'venue_ids': get_value('venue_ids', []), 'previous_venue_id': get_value('previous_venue_id', None), 'race_name_id': get_value('race_name_id', None), 'memo_keyword': get_value('memo_keyword', ''), 'program_number': get_value('program_number', 0), 'number_of_horses': get_value('number_of_horses', 0), 'odds_from': get_value('odds_from', 0.0), 'odds_to': get_value('odds_to', 999.9), 'prize_from': get_value('prize_from', 0.0), 'prize_to': get_value('prize_to', 1000000000.0), 'criteria_filters': get_value('criteria', []), 'criteria_mode': get_value('criteria_mode', 'AND'), 'distance_from': get_value('distance_from', 0), 'distance_to': get_value('distance_to', 5000), 'previous_distance_from': get_value('previous_distance_from', 0), 'previous_distance_to': get_value('previous_distance_to', 5000), 'interval_days_from': get_value('interval_days_from', 0), 'interval_days_to': get_value('interval_days_to', 9999), 'enable_weight_change_filter': get_value('enable_weight_change_filter', False), 'weight_change_from': get_value('weight_change_from', -999.9), 'weight_change_to': get_value('weight_change_to', 999.9), 'date_from': date_from.isoformat() if isinstance(date_from, date) else None, 'date_to': date_to.isoformat() if isinstance(date_to, date) else None, 'finished_places': get_value('places', []), 'exclude_finished_places': get_value('exclude_places', []), 'enable_bracket_filter': get_value('enable_bracket_filter', False), 'bracket_from': get_value('bracket_from', 1), 'bracket_to': get_value('bracket_to', 8), 'enable_horse_filter': get_value('enable_horse_filter', False), 'horse_from': get_value('horse_from', 1), 'horse_to': get_value('horse_to', 18), 'enable_weight_filter': get_value('enable_weight_filter', False), 'weight_from': get_value('weight_from', 0.0), 'weight_to': get_value('weight_to', 999.9), 'enable_distance_filter': get_value('enable_distance_filter', False), 'enable_previous_distance_filter': get_value('enable_previous_distance_filter', False), 'enable_interval_days_filter': get_value('enable_interval_days_filter', False), 'race_class_id': get_value('race_class_id', None)}
+    return {'horse_id': get_value('horse_id', None), 'horse_owner_id': get_value('horse_owner_id', None), 'jockey_id': get_value('jockey_id', None), 'previous_jockey_id': get_value('previous_jockey_id', None), 'trainer_id': get_value('trainer_id', None), 'breeding_farm_id': get_value('breeding_farm_id', None), 'stallion_id': get_value('stallion_id', None), 'broodmare_sire_id': get_value('broodmare_sire_id', None), 'venue_ids': get_value('venue_ids', []), 'previous_venue_id': get_value('previous_venue_id', None), 'race_name_id': get_value('race_name_id', None), 'memo_keyword': get_value('memo_keyword', ''), 'program_number': get_value('program_number', 0), 'number_of_horses': get_value('number_of_horses', 0), 'odds_from': get_value('odds_from', 0.0), 'odds_to': get_value('odds_to', 999.9), 'prize_from': get_value('prize_from', 0.0), 'prize_to': get_value('prize_to', 1000000000.0), 'criteria_filters': get_value('criteria', []), 'criteria_mode': get_value('criteria_mode', 'AND'), 'distance_from': get_value('distance_from', 0), 'distance_to': get_value('distance_to', 5000), 'previous_distance_from': get_value('previous_distance_from', 0), 'previous_distance_to': get_value('previous_distance_to', 5000), 'interval_days_from': get_value('interval_days_from', 0), 'interval_days_to': get_value('interval_days_to', 9999), 'enable_weight_change_filter': get_value('enable_weight_change_filter', False), 'weight_change_from': get_value('weight_change_from', -999.9), 'weight_change_to': get_value('weight_change_to', 999.9), 'date_from': date_from.isoformat() if isinstance(date_from, date) else None, 'date_to': date_to.isoformat() if isinstance(date_to, date) else None, 'finished_places': get_value('places', []), 'exclude_finished_places': get_value('exclude_places', []), 'enable_bracket_filter': get_value('enable_bracket_filter', False), 'bracket_from': get_value('bracket_from', 1), 'bracket_to': get_value('bracket_to', 8), 'enable_horse_filter': get_value('enable_horse_filter', False), 'horse_from': get_value('horse_from', 1), 'horse_to': get_value('horse_to', 18), 'enable_weight_filter': get_value('enable_weight_filter', False), 'weight_from': get_value('weight_from', 0.0), 'weight_to': get_value('weight_to', 999.9), 'enable_distance_filter': get_value('enable_distance_filter', False), 'enable_previous_distance_filter': get_value('enable_previous_distance_filter', False), 'enable_interval_days_filter': get_value('enable_interval_days_filter', False), 'race_class_id': get_value('race_class_id', None), 'breeding_region_id': get_value('breeding_region_id', None)}
 
 
 
@@ -3894,6 +3894,7 @@ def apply_saved_filter_to_session(owner_id, filter_data, filter_title=''):
     set_value('active_filter_title', clean_text(filter_title))
     st.session_state[filter_load_version_key(owner_id)] += 1
     set_value('race_class_id', filter_data.get('race_class_id'))
+    set_value('breeding_region_id', filter_data.get('breeding_region_id'))
 
 
 
@@ -3907,6 +3908,7 @@ TEMPLATE_CONFIG = {
     "jockey": ("jockeys", "jockey_name"),
     "trainer": ("trainers", "trainer_name"),
     "breeding_farm": ("breeding_farms", "breeding_farm_name"),
+    "breeding_region": ("breeding_regions", "breeding_region_name"),
     "stallion": ("stallions", "stallion_name"),
     "venue": ("venues", "venue_name"),
     "race_name": ("race_names", "race_name"),
@@ -4283,6 +4285,210 @@ def find_checklist_id_by_horse_and_date(owner_id, horse_id, date_of_race):
         conn.close()
 
 
+# BREEDING_REGION_V1
+import functools as _br_functools
+
+
+def _br_schema(conn):
+    import sqlite3
+    conn.execute("CREATE TABLE IF NOT EXISTS breeding_regions (id INTEGER PRIMARY KEY AUTOINCREMENT, owner_id INTEGER NOT NULL, "
+                 "breeding_region_name TEXT NOT NULL, UNIQUE(owner_id, breeding_region_name))")
+    conn.execute("CREATE TABLE IF NOT EXISTS horse_breeding_regions (owner_id INTEGER NOT NULL, horse_id INTEGER NOT NULL, "
+                 "breeding_region_id INTEGER NOT NULL, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, "
+                 "PRIMARY KEY (owner_id, horse_id))")
+    if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='horse_profile_templates'").fetchone():
+        columns = {row[1] for row in conn.execute("PRAGMA table_info(horse_profile_templates)")}
+        if "breeding_region_id" not in columns:
+            try:
+                conn.execute("ALTER TABLE horse_profile_templates ADD COLUMN breeding_region_id INTEGER")
+            except sqlite3.OperationalError:
+                columns = {row[1] for row in conn.execute("PRAGMA table_info(horse_profile_templates)")}
+                if "breeding_region_id" not in columns:
+                    raise
+
+
+def _br_migrate():
+    from contextlib import closing
+    with closing(get_db_connection()) as conn, conn:
+        _br_schema(conn)
+
+
+def _br_names(owner_id):
+    return [item["breeding_region_name"] for item in get_template_items("breeding_region", owner_id)]
+
+
+def _br_horse_map(owner_id):
+    from contextlib import closing
+    with closing(get_db_connection()) as conn:
+        rows = conn.execute(
+            "SELECT hr.horse_id AS horse_id, hr.breeding_region_id AS region_id, br.breeding_region_name AS name "
+            "FROM horse_breeding_regions hr JOIN breeding_regions br "
+            "ON br.id = hr.breeding_region_id AND br.owner_id = hr.owner_id WHERE hr.owner_id = ?", (owner_id,)).fetchall()
+    return {row["horse_id"]: (row["region_id"], row["name"]) for row in rows}
+
+
+def _br_set(owner_id, horse_id, region_id):
+    from contextlib import closing
+    with closing(get_db_connection()) as conn, conn:
+        if region_id is None:
+            conn.execute("DELETE FROM horse_breeding_regions WHERE owner_id = ? AND horse_id = ?", (owner_id, horse_id))
+        else:
+            conn.execute(
+                "INSERT INTO horse_breeding_regions (owner_id, horse_id, breeding_region_id) VALUES (?, ?, ?) "
+                "ON CONFLICT(owner_id, horse_id) DO UPDATE SET breeding_region_id = excluded.breeding_region_id, "
+                "updated_at = CURRENT_TIMESTAMP", (owner_id, horse_id, region_id))
+
+
+def _br_save_horse_region(owner_id, horse_id, name):
+    name = " ".join(str(name or "").split())
+    if not name or owner_id is None or horse_id is None:
+        return
+    region_id = find_or_create_template_item("breeding_region", owner_id, name)
+    if region_id is None:
+        raise ValueError(f"Could not register the breeding region: {name}")
+    _br_set(owner_id, horse_id, region_id)
+
+
+def _br_enrich(function):
+    @_br_functools.wraps(function)
+    def wrapped(owner_id, *args, **kwargs):
+        records = function(owner_id, *args, **kwargs)
+        mapping = _br_horse_map(owner_id)
+        for entry in records:
+            region = mapping.get(entry.get("horse_id"))
+            entry["breeding_region_id"] = region[0] if region else None
+            entry["breeding_region_name"] = region[1] if region else ""
+        return records
+    return wrapped
+
+
+def _br_filter_options(owner_id):
+    items = get_template_items("breeding_region", owner_id)
+    return [None] + [item["id"] for item in items], ["(No selection)"] + [item["breeding_region_name"] for item in items]
+
+
+def _br_registration_input(owner_id, horse_name, key):
+    horse = " ".join(str(horse_name or "").split())
+    token = key + "_horse"
+    if st.session_state.get(token) != horse.casefold():
+        st.session_state[token] = horse.casefold()
+        horse_id = find_template_item_id("horse", owner_id, horse) if horse else None
+        saved = _br_horse_map(owner_id).get(horse_id) if horse_id is not None else None
+        if saved and not st.session_state.get(key):
+            st.session_state[key] = saved[1]
+    return _ht_reference_input("Select Breeding Region 産地 (optional)", [None] + _br_names(owner_id), key=key)
+
+
+def _br_wrap_add(function, region_name):
+    @_br_functools.wraps(function)
+    def wrapped(*args, **kwargs):
+        result = function(*args, **kwargs)
+        if isinstance(result, (tuple, list)) and result and result[0] is True:
+            try:
+                _br_save_horse_region(kwargs.get("owner_id"), kwargs.get("horse_id"), region_name)
+            except Exception as error:
+                st.warning(f"The checklist was saved, but the breeding region could not be saved: {error}")
+        return result
+    return wrapped
+
+
+def _br_template_add_field(template_type, owner_id):
+    if template_type != "horse":
+        return
+    _ht_reference_input("Breeding Region 産地 (optional)", [None] + _br_names(owner_id), key=f"br_tpl_add_{owner_id}")
+
+
+def _br_template_edit_key(owner_id, item_id):
+    saved = _br_horse_map(owner_id).get(item_id)
+    return f"br_tpl_edit_{owner_id}_{item_id}_{saved[0] if saved else 0}", saved
+
+
+def _br_template_edit_field(template_type, owner_id, item_id):
+    if template_type != "horse":
+        return
+    key, saved = _br_template_edit_key(owner_id, item_id)
+    if key not in st.session_state:
+        st.session_state[key] = saved[1] if saved else None
+    _ht_reference_input("Breeding Region 産地 (optional)", [None] + _br_names(owner_id), key=key)
+    if saved:
+        st.checkbox("Remove saved breeding region when I press Update", key=key + "_remove")
+
+
+def _br_template_add(function):
+    @_br_functools.wraps(function)
+    def wrapped(*args, **kwargs):
+        result = function(*args, **kwargs)
+        template_type = args[0] if args else kwargs.get("template_type")
+        owner_id = args[1] if len(args) > 1 else kwargs.get("owner_id")
+        value = args[2] if len(args) > 2 else kwargs.get("value")
+        if template_type == "horse" and isinstance(result, (tuple, list)) and result and result[0] is True:
+            try:
+                horse_id = find_template_item_id("horse", owner_id, value)
+                _br_save_horse_region(owner_id, horse_id, st.session_state.get(f"br_tpl_add_{owner_id}"))
+            except Exception as error:
+                st.warning(f"The horse was added, but the breeding region could not be saved: {error}")
+        return result
+    return wrapped
+
+
+def _br_template_update(function):
+    @_br_functools.wraps(function)
+    def wrapped(*args, **kwargs):
+        template_type = args[0] if args else kwargs.get("template_type")
+        item_id = args[1] if len(args) > 1 else kwargs.get("item_id")
+        owner_id = args[2] if len(args) > 2 else kwargs.get("owner_id")
+        key = _br_template_edit_key(owner_id, item_id)[0] if template_type == "horse" else None
+        result = function(*args, **kwargs)
+        if key and isinstance(result, (tuple, list)) and result and result[0] is True:
+            try:
+                if st.session_state.get(key + "_remove"):
+                    _br_set(owner_id, item_id, None)
+                else:
+                    _br_save_horse_region(owner_id, item_id, st.session_state.get(key))
+            except Exception as error:
+                st.warning(f"The horse was updated, but the breeding region could not be saved: {error}")
+        return result
+    return wrapped
+
+
+def _br_editor_input(owner_id, entry):
+    key = _crf_key(owner_id, entry["id"], "breeding_region_id")
+    if key not in st.session_state:
+        saved = _br_horse_map(owner_id).get(entry.get("horse_id"))
+        st.session_state[key] = saved[1] if saved else None
+    return _ht_reference_input("Breeding Region 産地 (optional)", [None] + _br_names(owner_id), key=key)
+
+
+def _br_editor_save(owner_id, entry_id, name):
+    from contextlib import closing
+    try:
+        with closing(get_db_connection()) as conn:
+            row = conn.execute("SELECT horse_id FROM checklists WHERE id = ? AND owner_id = ?", (entry_id, owner_id)).fetchone()
+        _br_save_horse_region(owner_id, row["horse_id"] if row else None, name)
+    except Exception as error:
+        st.warning(f"The checklist was updated, but the breeding region could not be saved: {error}")
+    st.session_state.pop(_crf_key(owner_id, entry_id, "breeding_region_id"), None)
+
+
+def _br_ht_save(function):
+    @_br_functools.wraps(function)
+    def wrapped(*args, **kwargs):
+        template_id = function(*args, **kwargs)
+        try:
+            from contextlib import closing
+            owner_id = st.session_state.get("user_id")
+            with closing(get_db_connection()) as conn:
+                row = conn.execute("SELECT horse_id, breeding_region_id FROM horse_profile_templates WHERE id = ? AND owner_id = ?",
+                                   (template_id, owner_id)).fetchone()
+            if row and row["breeding_region_id"] is not None:
+                _br_set(owner_id, row["horse_id"], row["breeding_region_id"])
+        except Exception as error:
+            st.warning(f"The template was saved, but the horse's breeding region could not be updated: {error}")
+        return template_id
+    return wrapped
+
+
+@_br_enrich
 @_rf_enrich
 def get_user_checklists(owner_id):
     conn = get_db_connection()
@@ -4684,10 +4890,11 @@ def render_template_page(template_type, title, input_label):
     with st.form(f"add_{template_type}_form", clear_on_submit=True):
         new_value = st.text_input(input_label)
         _bd_template_add_birthday_field(template_type, owner_id)
+        _br_template_add_field(template_type, owner_id)
         submitted = st.form_submit_button("Add")
 
         if submitted:
-            success, message = _bd_template_add(add_template_item, 
+            success, message = _bd_template_add(_br_template_add(add_template_item), 
                 template_type,
                 owner_id,
                 new_value,
@@ -4717,6 +4924,7 @@ def render_template_page(template_type, title, input_label):
                 key=f"{template_type}_edit_name_{item_id}",
             )
             _bd_template_birthday_field(template_type, owner_id, item['id'])
+            _br_template_edit_field(template_type, owner_id, item['id'])
 
             col1, col2 = st.columns(2)
 
@@ -4725,7 +4933,7 @@ def render_template_page(template_type, title, input_label):
                     "Update",
                     key=f"{template_type}_update_{item_id}",
                 ):
-                    success, message = _bd_template_update(update_template_item, 
+                    success, message = _bd_template_update(_br_template_update(update_template_item), 
                         template_type,
                         item_id,
                         owner_id,
@@ -4981,15 +5189,16 @@ def render_race_checklist_page():
     venue_options, venue_ids = make_options(venues, 'venue_name')
     race_options, race_ids = make_options(race_names, 'race_name')
     _rf_loader(owner_id, 'registration', {'selected_race_idx': registration_key('selected_race_idx') + '_accept_name', 'distance': registration_key('distance'), 'date_of_race': registration_key('date_of_race'), 'program_number': registration_key('program_number'), 'number_of_horses': registration_key('number_of_horses'), 'race_class_id': registration_key('race_class_id'), 'selected_venue_idx': registration_key('selected_venue_idx') + '_accept_name'})
-    _htc_checklist_loader(owner_id, {'horse': registration_key('selected_horse_idx') + '_accept_name', 'horse_owner': registration_key('selected_horse_owner_idx') + '_accept_name', 'breeding_farm': registration_key('selected_breeding_farm_idx') + '_accept_name', 'stallion': registration_key('selected_stallion_idx') + '_accept_name', 'broodmare_sire': registration_key('selected_broodmare_sire_idx') + '_accept_name', 'trainer': registration_key('selected_trainer_idx') + '_accept_name'})
+    _htc_checklist_loader(owner_id, {'horse': registration_key('selected_horse_idx') + '_accept_name', 'horse_owner': registration_key('selected_horse_owner_idx') + '_accept_name', 'breeding_farm': registration_key('selected_breeding_farm_idx') + '_accept_name', 'stallion': registration_key('selected_stallion_idx') + '_accept_name', 'broodmare_sire': registration_key('selected_broodmare_sire_idx') + '_accept_name', 'trainer': registration_key('selected_trainer_idx') + '_accept_name', 'breeding_region': registration_key('selected_breeding_region_idx') + '_accept_name'})
     with st.container():
-        selected_horse_idx = _ht_horse_input('Select Horse (optional)', horse_options, key=registration_key('selected_horse_idx') + '_accept_name', target_keys={'horse_owner': registration_key('selected_horse_owner_idx') + '_accept_name', 'trainer': registration_key('selected_trainer_idx') + '_accept_name', 'stallion': registration_key('selected_stallion_idx') + '_accept_name', 'broodmare_sire': registration_key('selected_broodmare_sire_idx') + '_accept_name', 'breeding_farm': registration_key('selected_breeding_farm_idx') + '_accept_name'})
+        selected_horse_idx = _ht_horse_input('Select Horse (optional)', horse_options, key=registration_key('selected_horse_idx') + '_accept_name', target_keys={'horse_owner': registration_key('selected_horse_owner_idx') + '_accept_name', 'trainer': registration_key('selected_trainer_idx') + '_accept_name', 'stallion': registration_key('selected_stallion_idx') + '_accept_name', 'broodmare_sire': registration_key('selected_broodmare_sire_idx') + '_accept_name', 'breeding_farm': registration_key('selected_breeding_farm_idx') + '_accept_name', 'breeding_region': registration_key('selected_breeding_region_idx') + '_accept_name'})
         _plr_previous_record_prompt(owner_id, selected_horse_idx, {'jockey': registration_key('selected_previous_jockey_idx') + '_accept_name', 'venue': registration_key('selected_previous_venue_idx') + '_accept_name', 'distance': registration_key('previous_distance'), 'date': registration_key('previous_race_date'), 'race_date': registration_key('date_of_race')})
         selected_horse_owner_idx = _ht_reference_input('Select Horse Owner (optional)', horse_owner_options, key=registration_key('selected_horse_owner_idx') + '_accept_name')
         selected_jockey_idx = render_race_reference_input('Select Jockey (optional)', jockey_options, key=registration_key('selected_jockey_idx') + '_accept_name')
         selected_previous_jockey_idx = render_race_reference_input('Select Previous Jockey (optional)', jockey_options, key=registration_key('selected_previous_jockey_idx') + '_accept_name')
         selected_trainer_idx = _ht_reference_input('Select Trainer (optional)', trainer_options, key=registration_key('selected_trainer_idx') + '_accept_name')
         selected_breeding_farm_idx = _ht_reference_input('Select Breeding Farm (optional)', breeding_farm_options, key=registration_key('selected_breeding_farm_idx') + '_accept_name')
+        selected_breeding_region_idx = _br_registration_input(owner_id, selected_horse_idx, registration_key('selected_breeding_region_idx') + '_accept_name')
         selected_stallion_idx = _ht_reference_input('Select Stallion (optional)', stallion_options, key=registration_key('selected_stallion_idx') + '_accept_name')
         selected_broodmare_sire_idx = _ht_reference_input('Select Broodmare Sire (optional)', stallion_options, key=registration_key('selected_broodmare_sire_idx') + '_accept_name')
         selected_venue_idx = render_race_reference_input('Select Venue (optional)', venue_options, key=registration_key('selected_venue_idx') + '_accept_name')
@@ -5040,7 +5249,7 @@ def render_race_checklist_page():
                 st.error('Date of race is required.')
                 return
             try:
-                success, message = _bd_add_checklist(add_checklist, owner_id=owner_id, horse_id=resolve_race_reference_input('horse', owner_id, selected_horse_idx), horse_owner_id=resolve_race_reference_input('horse_owner', owner_id, selected_horse_owner_idx), jockey_id=resolve_race_reference_input('jockey', owner_id, selected_jockey_idx), previous_jockey_id=resolve_race_reference_input('jockey', owner_id, selected_previous_jockey_idx), trainer_id=resolve_race_reference_input('trainer', owner_id, selected_trainer_idx), breeding_farm_id=resolve_race_reference_input('breeding_farm', owner_id, selected_breeding_farm_idx), stallion_id=resolve_race_reference_input('stallion', owner_id, selected_stallion_idx), broodmare_sire_id=resolve_race_reference_input('stallion', owner_id, selected_broodmare_sire_idx), venue_id=resolve_race_reference_input('venue', owner_id, selected_venue_idx), previous_venue_id=resolve_race_reference_input('venue', owner_id, selected_previous_venue_idx), race_name_id=resolve_race_reference_input('race_name', owner_id, selected_race_idx), distance=to_optional_int(distance), previous_distance=to_optional_int(previous_distance), date_of_race=normalized_date_of_race, previous_race_date=normalized_previous_race_date, weight_change=to_optional_signed_float(weight_change), memo=clean_text(memo), finished_place=clean_text(finished_place), checklist_data=checklist_data if any(checklist_data.values()) else None, program_number=to_optional_int(program_number), number_of_horses=to_optional_int(number_of_horses), odds=to_optional_float(odds), prize=to_optional_float(prize), bracket_number=to_optional_int(bracket_number), horse_number=to_optional_int(horse_number), horse_weight=to_optional_float(horse_weight), race_class_id=rf_registration_class_id)
+                success, message = _bd_add_checklist(_br_wrap_add(add_checklist, selected_breeding_region_idx), owner_id=owner_id, horse_id=resolve_race_reference_input('horse', owner_id, selected_horse_idx), horse_owner_id=resolve_race_reference_input('horse_owner', owner_id, selected_horse_owner_idx), jockey_id=resolve_race_reference_input('jockey', owner_id, selected_jockey_idx), previous_jockey_id=resolve_race_reference_input('jockey', owner_id, selected_previous_jockey_idx), trainer_id=resolve_race_reference_input('trainer', owner_id, selected_trainer_idx), breeding_farm_id=resolve_race_reference_input('breeding_farm', owner_id, selected_breeding_farm_idx), stallion_id=resolve_race_reference_input('stallion', owner_id, selected_stallion_idx), broodmare_sire_id=resolve_race_reference_input('stallion', owner_id, selected_broodmare_sire_idx), venue_id=resolve_race_reference_input('venue', owner_id, selected_venue_idx), previous_venue_id=resolve_race_reference_input('venue', owner_id, selected_previous_venue_idx), race_name_id=resolve_race_reference_input('race_name', owner_id, selected_race_idx), distance=to_optional_int(distance), previous_distance=to_optional_int(previous_distance), date_of_race=normalized_date_of_race, previous_race_date=normalized_previous_race_date, weight_change=to_optional_signed_float(weight_change), memo=clean_text(memo), finished_place=clean_text(finished_place), checklist_data=checklist_data if any(checklist_data.values()) else None, program_number=to_optional_int(program_number), number_of_horses=to_optional_int(number_of_horses), odds=to_optional_float(odds), prize=to_optional_float(prize), bracket_number=to_optional_int(bracket_number), horse_number=to_optional_int(horse_number), horse_weight=to_optional_float(horse_weight), race_class_id=rf_registration_class_id)
             except ValueError as reference_error:
                 st.error(str(reference_error))
                 return
@@ -5469,7 +5678,7 @@ def build_summary_dataframe(checklists):
     summary_rows = []
     for entry in checklists:
         checked_criteria = [key for key, value in (entry.get('checklist') or {}).items() if value]
-        summary_rows.append({'ID': entry['id'], 'Date': entry.get('date_of_race') or '', 'Previous Race Date': entry.get('previous_race_date') or '', 'Days Since Last Race': entry.get('interval_days') if entry.get('interval_days') is not None else '', 'Bracket Number': entry.get('bracket_number'), 'Horse Number': entry.get('horse_number'), 'Horse': entry.get('horse_name') or '', 'Memo': '' if entry.get('memo') is None else str(entry.get('memo')), 'Horse Owner': entry.get('horse_owner_name') or '', 'Jockey': entry.get('jockey_name') or '', 'Trainer': entry.get('trainer_name') or '', 'Breeding Farm': entry.get('breeding_farm_name') or '', 'Stallion': entry.get('stallion_name') or '', 'Race': entry.get('race_name') or '', 'Venue': entry.get('venue_name') or '', 'Previous Venue': entry.get('previous_venue_name') or '', 'Distance': entry.get('distance') or '', 'Previous Distance': entry.get('previous_distance') or '', 'Weight Change (kg)': format_signed_number(entry.get('weight_change')), 'Horse Weight (kg)': entry.get('horse_weight') or '', 'Place': entry.get('finished_place') or '', 'Odds': entry.get('odds') if entry.get('odds') is not None else '', 'Prize (¥)': _crp_number(entry.get('prize')), 'Criteria': ' | '.join(checked_criteria), 'Race Class': entry.get('race_class_name') or ''})
+        summary_rows.append({'ID': entry['id'], 'Date': entry.get('date_of_race') or '', 'Previous Race Date': entry.get('previous_race_date') or '', 'Days Since Last Race': entry.get('interval_days') if entry.get('interval_days') is not None else '', 'Bracket Number': entry.get('bracket_number'), 'Horse Number': entry.get('horse_number'), 'Horse': entry.get('horse_name') or '', 'Memo': '' if entry.get('memo') is None else str(entry.get('memo')), 'Horse Owner': entry.get('horse_owner_name') or '', 'Jockey': entry.get('jockey_name') or '', 'Trainer': entry.get('trainer_name') or '', 'Breeding Farm': entry.get('breeding_farm_name') or '', 'Breeding Region': entry.get('breeding_region_name') or '', 'Stallion': entry.get('stallion_name') or '', 'Race': entry.get('race_name') or '', 'Venue': entry.get('venue_name') or '', 'Previous Venue': entry.get('previous_venue_name') or '', 'Distance': entry.get('distance') or '', 'Previous Distance': entry.get('previous_distance') or '', 'Weight Change (kg)': format_signed_number(entry.get('weight_change')), 'Horse Weight (kg)': entry.get('horse_weight') or '', 'Place': entry.get('finished_place') or '', 'Odds': entry.get('odds') if entry.get('odds') is not None else '', 'Prize (¥)': _crp_number(entry.get('prize')), 'Criteria': ' | '.join(checked_criteria), 'Race Class': entry.get('race_class_name') or ''})
     return _review_arrow_safe_summary(pd.DataFrame(summary_rows))
 
 
@@ -5673,6 +5882,7 @@ def render_checklist_editor(entry, owner_id, horses, horse_owners, jockeys, trai
     existing_date = parse_race_date(entry.get('date_of_race')) or date.today()
     existing_previous_race_date = parse_race_date(entry.get('previous_race_date'))
     _bd_editor_template_loaders(owner_id, entry)
+    edit_horse_weight, edit_previous_weight, edit_weight_change = _uw_live_weights(owner_id, entry)
     with st.form(f"edit_checklist_form_{entry['id']}"):
         edit_horse_idx, cru_new_horse_id = _crf_reference('Horse', owner_id, entry['id'], 'horse_id', horse_options, horse_ids, entry.get('horse_id'))
         edit_horse_owner_idx, cru_new_horse_owner_id = _crf_reference('Horse Owner', owner_id, entry['id'], 'horse_owner_id', horse_owner_options, horse_owner_ids, entry.get('horse_owner_id'))
@@ -5680,6 +5890,7 @@ def render_checklist_editor(entry, owner_id, horses, horse_owners, jockeys, trai
         edit_previous_jockey_idx, cru_new_previous_jockey_id = _crf_reference('Previous Jockey', owner_id, entry['id'], 'previous_jockey_id', jockey_options, jockey_ids, entry.get('previous_jockey_id'))
         edit_trainer_idx, cru_new_trainer_id = _crf_reference('Trainer', owner_id, entry['id'], 'trainer_id', trainer_options, trainer_ids, entry.get('trainer_id'))
         edit_breeding_farm_idx, cru_new_breeding_farm_id = _crf_reference('Breeding Farm', owner_id, entry['id'], 'breeding_farm_id', breeding_farm_options, breeding_farm_ids, entry.get('breeding_farm_id'))
+        edit_breeding_region = _br_editor_input(owner_id, entry)
         edit_stallion_idx, cru_new_stallion_id = _crf_reference('Stallion', owner_id, entry['id'], 'stallion_id', stallion_options, stallion_ids, entry.get('stallion_id'))
         edit_broodmare_sire_idx, cru_new_broodmare_sire_id = _crf_reference('Broodmare Sire', owner_id, entry['id'], 'broodmare_sire_id', stallion_options, stallion_ids, entry.get('broodmare_sire_id'))
         edit_venue_idx, cru_new_venue_id = _crf_reference('Venue', owner_id, entry['id'], 'venue_id', venue_options, venue_ids, entry.get('venue_id'))
@@ -5696,7 +5907,6 @@ def render_checklist_editor(entry, owner_id, horses, horse_owners, jockeys, trai
         else:
             st.info(f'Days Since Last Race: {edit_interval_days_preview} day(s)')
         edit_birthday = _bd_editor_birthday_input(owner_id, entry, edit_date)
-        edit_weight_change = st.number_input('Weight Change (kg) (optional)', min_value=-999.9, max_value=999.9, value=float(entry.get('weight_change') or 0.0), step=0.1, help='Enter a negative value for weight loss. For weight gain, enter the number without a + sign.', key=_pw_editor_keys(owner_id, entry['id'])['change'])
         edit_memo = st.text_area('Memo', value=entry.get('memo') or '')
         edit_finished_place = st.text_input('Finished Place', value=entry.get('finished_place') or '')
         col1, col2 = st.columns(2)
@@ -5708,8 +5918,6 @@ def render_checklist_editor(entry, owner_id, horses, horse_owners, jockeys, trai
         with col2:
             edit_bracket_number = st.number_input('Bracket Number (枠番)', min_value=0, max_value=8, value=int(entry.get('bracket_number') or 0))
             edit_horse_number = st.number_input('Horse Number (馬番)', min_value=0, max_value=18, value=int(entry.get('horse_number') or 0))
-            edit_horse_weight = st.number_input('Horse Weight (kg)', min_value=0.0, max_value=999.9, value=float(entry.get('horse_weight') or 0.0), step=0.1, key=_pw_editor_keys(owner_id, entry['id'])['weight'])
-            edit_previous_weight = _pw_editor_previous_input(owner_id, entry)
             clear_stored_horse_weight = st.checkbox('Clear stored horse weight', value=False, key=f"review_clear_horse_weight_{owner_id}_{entry['id']}", help='Leave unchecked to preserve the stored weight when the weight input is empty or zero.')
         st.write('Checklist criteria:')
         edit_checklist_data = {}
@@ -5734,6 +5942,7 @@ def render_checklist_editor(entry, owner_id, horses, horse_owners, jockeys, trai
         if success:
             _pw_save(owner_id, entry['id'], edit_previous_weight)
             _bd_editor_save_birthday(owner_id, entry['id'], edit_birthday)
+            _br_editor_save(owner_id, entry['id'], edit_breeding_region)
             st.success(message)
             _queue_review_update_filter_restore(owner_id, _review_update_filter_snapshot)
             _cru_mark_clear(owner_id, entry['id'])
@@ -6714,6 +6923,7 @@ def render_checklist_review_page():
             selected_previous_venue_id = render_filter_selectbox('Filter by Previous Venue', owner_id, 'previous_venue_id', venue_ids, venue_options)
             selected_race_name_id = render_filter_selectbox('Filter by Race Name', owner_id, 'race_name_id', race_ids, race_options)
             rf_first_class_id = render_filter_selectbox('Filter by Race Class', owner_id, 'race_class_id', *_rf_class_options(owner_id))
+            br_first_region_id = render_filter_selectbox('Filter by Breeding Region (産地)', owner_id, 'breeding_region_id', *_br_filter_options(owner_id))
             filter_memo_keyword = st.text_input('Memo or text contains keyword', key=saved_filter_key(owner_id, 'memo_keyword'))
             filter_program_number = _review_stable_numeric_filter_input(st.number_input, owner_id, 'Filter by Program Number', min_value=0, max_value=12, step=1, help='0 = all', key=saved_filter_key(owner_id, 'program_number'))
             filter_number_of_horses = _review_stable_numeric_filter_input(st.number_input, owner_id, 'Filter by Number of Horses', min_value=0, max_value=18, step=1, help='0 = all', key=saved_filter_key(owner_id, 'number_of_horses'))
@@ -6807,7 +7017,7 @@ def render_checklist_review_page():
                     st.rerun()
                 else:
                     st.error(message)
-    selected_filters = {'horse_id': selected_horse_id, 'horse_owner_id': selected_horse_owner_id, 'jockey_id': selected_jockey_id, 'previous_jockey_id': selected_previous_jockey_id, 'trainer_id': selected_trainer_id, 'breeding_farm_id': selected_breeding_farm_id, 'stallion_id': selected_stallion_id, 'broodmare_sire_id': selected_broodmare_sire_id, 'previous_venue_id': selected_previous_venue_id, 'race_name_id': selected_race_name_id, 'race_class_id': rf_first_class_id}
+    selected_filters = {'horse_id': selected_horse_id, 'horse_owner_id': selected_horse_owner_id, 'jockey_id': selected_jockey_id, 'previous_jockey_id': selected_previous_jockey_id, 'trainer_id': selected_trainer_id, 'breeding_farm_id': selected_breeding_farm_id, 'stallion_id': selected_stallion_id, 'broodmare_sire_id': selected_broodmare_sire_id, 'previous_venue_id': selected_previous_venue_id, 'race_name_id': selected_race_name_id, 'race_class_id': rf_first_class_id, 'breeding_region_id': br_first_region_id}
     first_filtered_checklists = filter_checklists(checklists=checklists, selected_filters=selected_filters, selected_venue_ids=selected_venue_ids, criteria_filters=filter_criteria, criteria_mode=criteria_mode, distance_from=filter_distance_from, distance_to=filter_distance_to, previous_distance_from=filter_previous_distance_from, previous_distance_to=filter_previous_distance_to, interval_days_from=filter_interval_days_from, interval_days_to=filter_interval_days_to, enable_weight_change_filter=filter_enable_weight_change_filter, weight_change_from=filter_weight_change_from, weight_change_to=filter_weight_change_to, date_from=filter_date_from, date_to=filter_date_to, memo_keyword=filter_memo_keyword, program_number=filter_program_number, number_of_horses=filter_number_of_horses, finished_places=filter_places, exclude_finished_places=exclude_finished_places, odds_from=filter_odds_from, odds_to=filter_odds_to, prize_from=filter_prize_from, prize_to=filter_prize_to, enable_bracket_filter=enable_bracket_filter, bracket_from=filter_bracket_from, bracket_to=filter_bracket_to, enable_horse_filter=enable_horse_filter, horse_from=filter_horse_from, horse_to=filter_horse_to, enable_weight_filter=enable_weight_filter, weight_from=filter_weight_from, weight_to=filter_weight_to, enable_distance_filter=st.session_state.get(saved_filter_key(owner_id, 'enable_distance_filter'), False), enable_previous_distance_filter=st.session_state.get(saved_filter_key(owner_id, 'enable_previous_distance_filter'), False), enable_interval_days_filter=st.session_state.get(saved_filter_key(owner_id, 'enable_interval_days_filter'), False))
     st.caption(f'First filter results: {len(first_filtered_checklists)} checklist(s)')
     with st.expander('🔎 Second Filter (Dominance Only — First Results Stay Visible)', expanded=False):
@@ -7720,7 +7930,7 @@ def _shin2_render_user_admin():
 # HORSE_PROFILE_TEMPLATES_V1
 
 # HORSE_TEMPLATE_BREEDING_FARM_V1
-_HT_FIELDS = {'horse': ('Horse', 'horses', 'horse_name'), 'horse_owner': ('Horse owner', 'horse_owners', 'horse_owner_name'), 'breeding_farm': ('Breeding farm', 'breeding_farms', 'breeding_farm_name'), 'stallion': ('Stallion', 'stallions', 'stallion_name'), 'broodmare_sire': ('Broodmare sire', 'stallions', 'stallion_name'), 'trainer': ('Trainer', 'trainers', 'trainer_name')}
+_HT_FIELDS = {'horse': ('Horse', 'horses', 'horse_name'), 'horse_owner': ('Horse owner', 'horse_owners', 'horse_owner_name'), 'breeding_farm': ('Breeding farm', 'breeding_farms', 'breeding_farm_name'), 'stallion': ('Stallion', 'stallions', 'stallion_name'), 'broodmare_sire': ('Broodmare sire', 'stallions', 'stallion_name'), 'trainer': ('Trainer', 'trainers', 'trainer_name'), 'breeding_region': ('Breeding region (産地)', 'breeding_regions', 'breeding_region_name')}
 
 
 
@@ -7743,6 +7953,7 @@ def _ht_schema(conn):
             if 'breeding_farm_id' not in columns:
                 raise
 
+    _br_schema(conn)
 
 
 def _ht_names(conn, owner, profile):
@@ -7796,6 +8007,7 @@ def _ht_reference(conn, owner, field, name):
     ).lastrowid
 
 
+@_br_ht_save
 def _ht_save(values, template_id=None):
     from contextlib import closing
 
@@ -10152,6 +10364,7 @@ _BD_HT_TARGETS = {
     "stallion_id": ("stallion", "stallion_name"),
     "broodmare_sire_id": ("stallion", "stallion_name"),
     "trainer_id": ("trainer", "trainer_name"),
+    "breeding_region_id": ("breeding_region", "breeding_region_name"),
 }
 
 
@@ -10161,6 +10374,8 @@ def _bd_ht_field(column):
         return None
     if "broodmare" in name or "dam_sire" in name:
         return "broodmare_sire_id"
+    if "region" in name:
+        return "breeding_region_id"
     if "breeding" in name or "farm" in name:
         return "breeding_farm_id"
     if "trainer" in name:
@@ -10356,17 +10571,27 @@ def _pw_link(weight_key, previous_key, change_key, source):
     weight = _pw_number(st.session_state.get(weight_key))
     previous = _pw_number(st.session_state.get(previous_key))
     change = _pw_number(st.session_state.get(change_key))
+    auto_key = previous_key + "_auto"
+    auto = st.session_state.get(auto_key)
     if source == "weight":
-        if weight > 0 and previous > 0:
+        if weight > 0 and previous > 0 and change == 0 and auto is not None and abs(previous - auto) < 1e-9:
+            previous = weight
+            st.session_state[auto_key] = weight
+        elif weight > 0 and previous > 0:
             change = weight - previous
         elif weight > 0 and change != 0 and weight - change > 0:
             previous = weight - change
+        elif weight > 0 and change == 0:
+            previous = weight
+            st.session_state[auto_key] = weight
     elif source == "previous":
+        st.session_state.pop(auto_key, None)
         if previous > 0 and weight > 0:
             change = weight - previous
         elif previous > 0 and change != 0 and previous + change > 0:
             weight = previous + change
     else:
+        st.session_state.pop(auto_key, None)
         if weight > 0 and weight - change > 0:
             previous = weight - change
         elif previous > 0 and previous + change > 0:
@@ -10376,15 +10601,15 @@ def _pw_link(weight_key, previous_key, change_key, source):
     st.session_state[previous_key] = limit(previous, 0.0, 999.9)
     st.session_state[change_key] = limit(change, -999.9, 999.9)
 
-
 def _pw_resolve(weight, previous, change):
     weight, previous, change = _pw_number(weight), _pw_number(previous), _pw_number(change)
     if weight > 0 and previous > 0:
         change = round(weight - previous, 1)
     elif weight > 0 and change != 0 and weight - change > 0:
         previous = round(weight - change, 1)
+    elif weight > 0 and change == 0:
+        previous = round(weight, 1)
     return previous, change
-
 
 def _pw_race_previous_input(registration_key):
     value = st.number_input(
@@ -11534,10 +11759,42 @@ def _hb_render(owner_id, first, second=None, second_enabled=False):
     components.html(html, height=int(max(height + 90, 300)), scrolling=False)
 
 
+# WEIGHT_LIVE_V1
+def _uw_live_weights(owner_id, entry):
+    from contextlib import closing
+    keys = _pw_editor_keys(owner_id, entry["id"])
+    if keys["weight"] not in st.session_state:
+        st.session_state[keys["weight"]] = float(entry.get("horse_weight") or 0.0)
+    if keys["change"] not in st.session_state:
+        st.session_state[keys["change"]] = float(entry.get("weight_change") or 0.0)
+    if keys["previous"] not in st.session_state:
+        _pw_ensure_column()
+        with closing(get_db_connection()) as conn:
+            row = conn.execute("SELECT previous_horse_weight FROM checklists WHERE id = ? AND owner_id = ?",
+                               (entry["id"], owner_id)).fetchone()
+        st.session_state[keys["previous"]] = float(row[0]) if row and row[0] else None
+    args = (keys["weight"], keys["previous"], keys["change"])
+    first, second, third = st.columns(3)
+    with first:
+        weight = st.number_input("Horse Weight (kg)", min_value=0.0, max_value=999.9, step=0.1, key=keys["weight"],
+                                 on_change=_pw_link, args=args + ("weight",))
+    with second:
+        previous = st.number_input("Previous Weight (kg) (optional)", min_value=0.0, max_value=999.9, value=None, step=0.1,
+                                   key=keys["previous"], on_change=_pw_link, args=args + ("previous",))
+    with third:
+        change = st.number_input("Weight Change (kg) (optional)", min_value=-999.9, max_value=999.9, step=0.1, key=keys["change"],
+                                 on_change=_pw_link, args=args + ("change",),
+                                 help="Negative for weight loss. Type a value and press Enter to recalculate the others.")
+    st.caption("Press Enter after typing a weight: the missing one of Horse Weight, Previous Weight and Weight Change is "
+               "calculated. If you type only Horse Weight, Previous Weight is set to the same value (unchanged).")
+    return weight, previous, change
+
+
 def main():
     _review_was_logged_in = bool(st.session_state.get('logged_in', False))
     st.session_state.setdefault('app_navigation_page', 'Checklist Review')
     init_db()
+    _br_migrate()
     _persistent_login_bootstrap()
     if not _review_was_logged_in and st.session_state.get('logged_in', False):
         st.session_state['app_navigation_page'] = 'Checklist Review'
@@ -11548,7 +11805,7 @@ def main():
         return
     st.sidebar.title('Horse Checklist App')
     st.sidebar.write(f'Logged in as: {st.session_state.display_name}')
-    page = _hcm_menu('Menu', _nt_menu_options(_ht_menu_options(_shin2_admin_options(['Checklist Review', 'Monthly Jockey Prize', 'Monthly Horse Owner Prize', 'Monthly Trainer Prize', 'Race Checklist', 'Account Settings', 'Horses', 'Horse Owners', 'Jockeys', 'Trainers', 'Breeding Farms', 'Stallions', 'Venues', 'Race Names', 'Criteria', 'Race Templates', 'Race Classes', 'Race Blog', 'Prize a Month — Stallions', 'Prize a Month — Breeding Farms', 'Prize a Month — Checklist Criteria']))), key='app_navigation_page')
+    page = _hcm_menu('Menu', _nt_menu_options(_ht_menu_options(_shin2_admin_options(['Checklist Review', 'Monthly Jockey Prize', 'Monthly Horse Owner Prize', 'Monthly Trainer Prize', 'Race Checklist', 'Account Settings', 'Horses', 'Horse Owners', 'Jockeys', 'Trainers', 'Breeding Farms', 'Breeding Regions', 'Stallions', 'Venues', 'Race Names', 'Criteria', 'Race Templates', 'Race Classes', 'Race Blog', 'Prize a Month — Stallions', 'Prize a Month — Breeding Farms', 'Prize a Month — Checklist Criteria']))), key='app_navigation_page')
     if st.sidebar.button('Logout'):
         _persistent_login_logout()
         st.rerun()
@@ -11598,6 +11855,8 @@ def main():
         render_template_page('trainer', 'Trainers', 'Trainer Name')
     elif page == 'Breeding Farms':
         render_template_page('breeding_farm', 'Breeding Farms', 'Breeding Farm Name')
+    elif page == 'Breeding Regions':
+        render_template_page('breeding_region', 'Breeding Regions', 'Breeding Region Name (産地)')
     elif page == 'Stallions':
         render_template_page('stallion', 'Stallions', 'Stallion Name')
     elif page == 'Venues':
