@@ -7035,6 +7035,7 @@ def render_checklist_review_page():
         dominance_col3.metric('Dominance in First Filter', f'{dominance_percentage:.1f}%')
         st.caption(f'The second filter matches {second_filter_total} out of {first_filter_total} first-filter result(s): {dominance_percentage:.1f}%. The results list below still shows all first-filter results.')
     render_review_stacked_count_charts(owner_id=owner_id, first_filtered_checklists=first_filtered_checklists, second_filtered_checklists=second_filtered_checklists, second_filter_enabled=second_filter_enabled)
+    _jp_render(owner_id, first_filtered_checklists, second_filtered_checklists, second_filter_enabled)
     _review_filter_control_in_column(_review_filter_action_columns[1], render_review_filter_history, owner_id)
     render_review_weight_standard_distribution(owner_id=owner_id, first_filtered_checklists=first_filtered_checklists, second_filtered_checklists=second_filtered_checklists, second_filter_enabled=second_filter_enabled)
     _hm_render(owner_id, first_filtered_checklists, second_filtered_checklists, second_filter_enabled)
@@ -11610,13 +11611,13 @@ def _cv_reset_review_view(owner_id):
     prefixes = (
         "review_stacked_count_charts_", "review_weight_standard_distribution_", "review_heatmap_",
         "review_prize_over_time_", "review_condition_timeline_", "review_matrix_",
-        "review_jockey_venue_", "review_results_table_", "review_horse_birthday_timeline_",
+        "review_jockey_venue_", "review_results_table_", "review_jockey_place_chart_", "review_horse_birthday_timeline_",
     )
     defaults = {
         "review_matrix_mode_": "Top-3 rate", "review_jockey_venue_mode_": "Top-3 rate",
         "review_heatmap_venue_minimum_": 3, "review_matrix_minimum_": 1,
         "review_jockey_venue_cell_minimum_": 1, "review_jockey_venue_jockey_minimum_": 3,
-        "review_jockey_venue_jockey_limit_": 20, "review_horse_birthday_timeline_minimum_": 2, "review_horse_birthday_timeline_limit_": 20,
+        "review_jockey_venue_jockey_limit_": 20, "review_jockey_place_chart_minimum_": 3, "review_jockey_place_chart_limit_": 15, "review_horse_birthday_timeline_minimum_": 2, "review_horse_birthday_timeline_limit_": 20,
     }
     suffix = f"_{owner_id}"
     for key in list(st.session_state.keys()):
@@ -11791,6 +11792,137 @@ def _uw_live_weights(owner_id, entry):
                "calculated. If you type only Horse Weight, Previous Weight is set to the same value (unchanged).")
     return weight, previous, change
 
+
+# JOCKEY_PLACE_COUNT_CHART_V1
+def _jp_ordinal(number):
+    if 10 <= number % 100 <= 20:
+        return f"{number}th"
+    return f"{number}" + {1: "st", 2: "nd", 3: "rd"}.get(number % 10, "th")
+
+
+def _jp_colour(place):
+    if place <= 10:
+        return f"hsl({130 - 13 * (place - 1)}, 65%, 42%)"
+    return f"hsl(220, 10%, {max(22, 58 - (place - 10) * 4)}%)"
+
+
+def _jp_attr(pairs):
+    import json
+    from html import escape
+    return escape(json.dumps([[a, b] for a, b in pairs], ensure_ascii=False), quote=True)
+
+
+def _jp_stats(entries):
+    from datetime import date
+
+    def average(key):
+        values = [e.get(key) for e in entries if isinstance(e.get(key), (int, float)) and not isinstance(e.get(key), bool)]
+        return sum(values) / len(values) if values else None
+
+    prize, weight, distance, interval = average("prize"), average("horse_weight"), average("distance"), average("interval_days")
+    dates = [d for d in (_ct_date(e.get("date_of_race")) for e in entries) if d is not None]
+    latest = max(dates, default=None)
+    return [
+        ("Avg prize", f"¥{prize:,.0f}" if prize is not None else "N/A"),
+        ("Avg weight", f"{weight:,.1f} kg" if weight is not None else "N/A"),
+        ("Avg distance", f"{distance:,.0f} m" if distance is not None else "N/A"),
+        ("Avg days since last race", f"{interval:,.0f} days" if interval is not None else "N/A"),
+        ("Last occurrence", f"{(date.today() - latest).days} days ago ({latest.isoformat()})" if latest else "N/A"),
+    ]
+
+
+def _jp_render(owner_id, first, second=None, second_enabled=False):
+    if not st.checkbox("Show jockey place count stacked bar chart", value=False, key=f"review_jockey_place_chart_visible_{owner_id}"):
+        return
+    from html import escape
+    import streamlit.components.v1 as components
+    use_second = False
+    if second_enabled:
+        use_second = st.checkbox("Use second-filter results for the jockey place chart", value=False,
+                                 key=f"review_jockey_place_chart_second_{owner_id}")
+    records = second if use_second and second is not None else first
+    minimum_col, limit_col, sort_col = st.columns(3)
+    with minimum_col:
+        minimum = int(st.number_input("Minimum races per jockey", min_value=1, max_value=1000, value=3, step=1,
+                                      key=f"review_jockey_place_chart_minimum_{owner_id}"))
+    with limit_col:
+        limit = int(st.number_input("Maximum jockeys shown", min_value=1, max_value=100, value=15, step=1,
+                                    key=f"review_jockey_place_chart_limit_{owner_id}"))
+    with sort_col:
+        order = st.selectbox("Sort jockeys by", ["Most races", "Most 1st places", "Highest top-3 rate"],
+                             key=f"review_jockey_place_chart_sort_{owner_id}")
+    percent = st.checkbox("Show each bar as a percentage of that jockey's races", value=False,
+                          key=f"review_jockey_place_chart_percent_{owner_id}")
+    counts, members, skipped = {}, {}, 0
+    for entry in records:
+        jockey = str(entry.get("jockey_name") or "").strip()
+        place = str(entry.get("finished_place") or "").strip()
+        if not jockey or not place.isdecimal() or int(place) < 1:
+            skipped += 1
+            continue
+        row = counts.setdefault(jockey, {})
+        row[int(place)] = row.get(int(place), 0) + 1
+        members.setdefault((jockey, int(place)), []).append(entry)
+    scope = "Second filter" if use_second else "First filter"
+    totals = {j: sum(row.values()) for j, row in counts.items()}
+    eligible = [j for j in counts if totals[j] >= minimum]
+    keys = {"Most races": lambda j: (-totals[j], j.casefold()),
+            "Most 1st places": lambda j: (-counts[j].get(1, 0), -totals[j], j.casefold()),
+            "Highest top-3 rate": lambda j: (-sum(counts[j].get(p, 0) for p in (1, 2, 3)) / totals[j], -totals[j], j.casefold())}
+    jockeys = sorted(eligible, key=keys[order])[:limit]
+    if not jockeys:
+        st.info(f"No jockey has {minimum} or more finished races under these conditions.")
+        return
+    places = sorted({p for j in jockeys for p in counts[j]})
+    left, right, top, row_height, bar_height = 150, 90, 44, 34, 24
+    width = 960
+    height = top + row_height * len(jockeys) + 28
+    plot = width - left - right
+    scale = plot / max(totals[j] for j in jockeys) if not percent else None
+    parts = [f'<svg viewBox="0 0 {width} {height}" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;display:block" '
+             f'role="img" aria-label="Jockey place counts"><rect x="0.5" y="0.5" width="{width - 1}" height="{height - 1}" rx="8" '
+             'fill="#f8fafc" stroke="#cbd5e1"/>']
+    x = left
+    for place in places:
+        label = _jp_ordinal(place)
+        parts.append(f'<rect x="{x}" y="12" width="12" height="12" rx="2" fill="{_jp_colour(place)}"/>'
+                     f'<text x="{x + 16}" y="22" font-size="11" fill="#0f172a">{label}</text>')
+        x += 16 + 7 * len(label) + 14
+    for row, jockey in enumerate(jockeys):
+        y = top + row * row_height
+        total = totals[jockey]
+        name = jockey if len(jockey) <= 19 else jockey[:18] + "…"
+        parts.append(f'<text x="{left - 8}" y="{y + bar_height / 2 + 4}" text-anchor="end" font-size="12" fill="#0f172a">'
+                     f'<title>{escape(jockey)}</title>{escape(name)}</text>')
+        cursor = left
+        for place in places:
+            count = counts[jockey].get(place, 0)
+            if not count:
+                continue
+            seg = plot * count / total if percent else count * scale
+            share = count / total
+            info = _jp_attr([("Jockey", jockey), ("Place", _jp_ordinal(place)), ("Count", f"{count} of {total} races"),
+                              ("Share of this jockey's races", f"{share:.1%}")]
+                             + _jp_stats(members[(jockey, place)]))
+            parts.append(f'<rect class="cell" x="{cursor:.1f}" y="{y}" width="{max(seg, 0.5):.1f}" height="{bar_height}" '
+                         f'fill="{_jp_colour(place)}" stroke="#ffffff" stroke-width="1" data-info="{info}">'
+                         f'<title>{escape(jockey)}: {_jp_ordinal(place)} place x {count}</title></rect>')
+            if seg >= 20:
+                parts.append(f'<text x="{cursor + seg / 2:.1f}" y="{y + bar_height / 2 + 4}" text-anchor="middle" font-size="11" '
+                             f'fill="#ffffff" pointer-events="none">{count}</text>')
+            cursor += seg
+        parts.append(f'<text x="{width - right + 8}" y="{y + bar_height / 2 + 4}" font-size="11" fill="#475569">{total} races</text>')
+    parts.append("</svg>")
+    page = _hmt_page("".join(parts)).replace("</style>", ".cell.sel{stroke:#f59e0b;stroke-width:3px}</style>", 1)
+    notes = []
+    if len(eligible) > len(jockeys):
+        notes.append(f"{len(eligible) - len(jockeys)} more jockey(s) not shown (limit {limit}).")
+    if skipped:
+        notes.append(f"{skipped} record(s) without a jockey or a finished place number are not counted.")
+    st.caption(f"{scope}: one bar per jockey, one colored segment per finishing place (every place is shown separately, nothing is "
+               "grouped). " + ("Bars are scaled to each jockey's own races. " if percent else "Bar length is the number of races. ")
+               + "Hover or tap a segment for its count and share. " + " ".join(notes))
+    components.html(page, height=int(max(340, height + 30)), scrolling=False)
 
 def main():
     _review_was_logged_in = bool(st.session_state.get('logged_in', False))
