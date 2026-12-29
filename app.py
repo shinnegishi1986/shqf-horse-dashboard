@@ -824,6 +824,8 @@ def _rbl_render(owner_id, templates):
         f"rbl_search_tags_{owner_id}",
     )
 
+    _bt_filter_widget(owner_id)
+
     try:
         normalized_tags = _rb_tags(tags)
 
@@ -831,6 +833,7 @@ def _rbl_render(owner_id, templates):
             [
                 query.strip(),
                 sorted(normalized_tags),
+                sorted(st.session_state.get(f"rbl_result_filter_{owner_id}") or []),
             ],
             ensure_ascii=False,
         )
@@ -991,6 +994,7 @@ def _rbl_render(owner_id, templates):
                     )
                 )
 
+            _bt_show(post)
             body = post.get("body") or ""
 
             if len(body) <= 500:
@@ -1842,6 +1846,7 @@ def _rb_search(owner_id, query, tag_values, page=1):
 
         parameters.append(normalized)
 
+    _bt_filter_clauses(owner_id, clauses)
     where = " AND ".join(clauses)
 
     count = _rf_rows(
@@ -1968,6 +1973,8 @@ def _rb_edit_article(owner_id, post, templates):
             snapshot["tags"],
         )
 
+        edit_bet_amount = st.number_input("Bet amount (¥) — optional", min_value=0, max_value=1000000000, value=_bt_int(post.get("bet_amount")), step=100, key=prefix + "_bet")
+        edit_return_amount = st.number_input("Return received (¥) — total paid back, 0 if you lost", min_value=0, max_value=1000000000, value=_bt_int(post.get("return_amount")), step=100, key=prefix + "_return")
         removals = st.multiselect(
             "Existing images to remove — leave empty to keep all",
             list(image_lookup),
@@ -1993,7 +2000,10 @@ def _rb_edit_article(owner_id, post, templates):
 
     if save:
         try:
-            _rb_save(
+            _bt_save(
+                _rb_save,
+                edit_bet_amount,
+                edit_return_amount,
                 owner_id,
                 template_id,
                 title,
@@ -2018,6 +2028,116 @@ def _rb_edit_article(owner_id, post, templates):
             st.rerun()
 
 
+# RACE_BLOG_BETS_V1
+def _bt_ensure_columns():
+    conn = _rf_db()
+    try:
+        columns = {row["name"] for row in conn.execute("PRAGMA table_info(rf_blog_posts)")}
+        for name in ("bet_amount", "return_amount"):
+            if name not in columns:
+                conn.execute(f"ALTER TABLE rf_blog_posts ADD COLUMN {name} INTEGER")
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def _bt_int(value):
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        number = int(round(float(value)))
+    except (TypeError, ValueError):
+        return None
+    return number if number >= 0 else None
+
+
+def _bt_save(function, bet, ret, *args, **kwargs):
+    saved_id = function(*args, **kwargs)
+    try:
+        _bt_ensure_columns()
+        owner_id = args[0] if args else kwargs.get("owner_id")
+        conn = _rf_db()
+        try:
+            with conn:
+                conn.execute("UPDATE rf_blog_posts SET bet_amount = ?, return_amount = ? WHERE owner_id = ? AND id = ?",
+                             (_bt_int(bet), _bt_int(ret), owner_id, saved_id))
+        finally:
+            conn.close()
+    except Exception as error:
+        st.warning(f"The article was saved, but the bet amounts could not be saved: {error}")
+    return saved_id
+
+
+def _bt_result(bet, ret):
+    if bet is None or ret is None:
+        return None
+    if ret == 0:
+        label, colour = "Lose", "red"
+    elif ret > bet:
+        label, colour = "Win", "green"
+    elif ret == bet:
+        label, colour = "Break even (hit, no profit)", "gray"
+    else:
+        label, colour = "Win, but lost money", "orange"
+    return label, colour, ret - bet
+
+
+def _bt_money(value, signed=False):
+    sign = "+" if signed and value > 0 else ("-" if value < 0 else "")
+    return f"{sign}¥{abs(value):,}"
+
+
+def _bt_show(post):
+    bet, ret = _bt_int(post.get("bet_amount")), _bt_int(post.get("return_amount"))
+    if bet is None and ret is None:
+        return
+    palette = {
+        "Win": ("#dcfce7", "#166534", "#22c55e"),
+        "Lose": ("#fee2e2", "#991b1b", "#ef4444"),
+        "Win, but lost money": ("#ffedd5", "#9a3412", "#f97316"),
+        "Break even (hit, no profit)": ("#e2e8f0", "#334155", "#64748b"),
+    }
+    result = _bt_result(bet, ret)
+    if result is None:
+        background, colour, accent = "#e0f2fe", "#075985", "#38bdf8"
+        title = "Result not entered yet" if bet is not None else "Return recorded"
+        detail = f"Bet {_bt_money(bet)}" if bet is not None else f"Return {_bt_money(ret)}"
+    else:
+        label, _, net = result
+        background, colour, accent = palette[label]
+        title = f"Result: {label}"
+        roi = f" ({net / bet:+.0%})" if bet else ""
+        detail = f"Bet {_bt_money(bet)} · Return {_bt_money(ret)} · Net {_bt_money(net, True)}{roi}"
+    st.markdown(
+        f'<div style="background:{background};color:{colour};border-left:6px solid {accent};border-radius:8px;'
+        f'padding:10px 14px;margin:6px 0;line-height:1.5"><div style="font-size:1.25rem;font-weight:800">{title}</div>'
+        f'<div style="font-size:0.95rem;font-weight:600">{detail}</div></div>',
+        unsafe_allow_html=True,
+    )
+
+
+_BT_RESULT_CONDITIONS = {
+    "Win": "(p.bet_amount IS NOT NULL AND p.return_amount IS NOT NULL AND p.return_amount > p.bet_amount)",
+    "Lose": "(p.bet_amount IS NOT NULL AND p.return_amount = 0)",
+    "Win, but lost money": "(p.bet_amount IS NOT NULL AND p.return_amount > 0 AND p.return_amount < p.bet_amount)",
+    "Break even (hit, no profit)": "(p.bet_amount IS NOT NULL AND p.return_amount > 0 AND p.return_amount = p.bet_amount)",
+    "Result not entered": "(p.bet_amount IS NOT NULL AND p.return_amount IS NULL)",
+    "No bet recorded": "(p.bet_amount IS NULL)",
+}
+
+
+def _bt_filter_widget(owner_id):
+    st.multiselect("Filter by bet result", list(_BT_RESULT_CONDITIONS), key=f"rbl_result_filter_{owner_id}",
+                   placeholder="All articles",
+                   help="Show only articles whose Win / Lose result matches. Leave empty to show every article.")
+
+
+def _bt_filter_clauses(owner_id, clauses):
+    selected = [name for name in (st.session_state.get(f"rbl_result_filter_{owner_id}") or []) if name in _BT_RESULT_CONDITIONS]
+    if selected:
+        _bt_ensure_columns()
+        clauses.append("(" + " OR ".join(_BT_RESULT_CONDITIONS[name] for name in selected) + ")")
+
 def _rb_page(owner_id):
     st.header('Race Blog')
     st.caption('Private articles for your account. Add tags by typing a tag and pressing Enter.')
@@ -2037,11 +2157,14 @@ def _rb_page(owner_id):
                 title = st.text_input('Article title', max_chars=200, key=prefix + '_title')
                 body = st.text_area('Article text — Markdown supported', height=280, max_chars=200000, key=prefix + '_body')
                 tags = _rb_tag_input(owner_id, 'Tags — type a tag and press Enter', prefix + '_tags')
+                bet_amount = st.number_input("Bet amount (¥) — optional", min_value=0, max_value=1000000000, value=None, step=100, key=prefix + "_bet")
+                return_amount = st.number_input("Return received (¥) — total paid back, 0 if you lost", min_value=0, max_value=1000000000, value=None, step=100, key=prefix + "_return")
+                st.caption("The result (Win, Lose, or Win but lost money) is calculated from these two amounts after you save.")
                 uploads = st.file_uploader('Images — up to six, 5 MB each', type=['jpg', 'jpeg', 'png', 'webp'], accept_multiple_files=True, key=prefix + '_uploads')
                 save = st.form_submit_button('Save Blog Article')
             if save:
                 try:
-                    post_id = _rb_save(owner_id, template_id, title, body, tags, uploads)
+                    post_id = _bt_save(_rb_save, bet_amount, return_amount, owner_id, template_id, title, body, tags, uploads)
                 except Exception as error:
                     st.error(f'Article was not saved: {error}')
                 else:
