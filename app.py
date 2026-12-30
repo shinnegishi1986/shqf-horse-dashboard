@@ -6386,6 +6386,8 @@ def render_second_filter_section(owner_id, first_filtered_checklists, horse_ids,
 # CHECKLIST_REVIEW_STACKED_COUNT_CHARTS_V1
 # DOMINANCE_TOOLTIP_STATS_V1
 def _dom_stats(entries):
+    from datetime import date
+
     def mean(items, key):
         values = [e.get(key) for e in items if isinstance(e.get(key), (int, float)) and not isinstance(e.get(key), bool)]
         return sum(values) / len(values) if values else None
@@ -6394,6 +6396,16 @@ def _dom_stats(entries):
     wins = [e for e in finished if str(e.get("finished_place")).strip() == "1"]
     top3 = [e for e in finished if str(e.get("finished_place")).strip() in ("1", "2", "3")]
     prize, distance, interval = mean(entries, "prize"), mean(top3, "distance"), mean(top3, "interval_days")
+    today = date.today()
+
+    def latest(items):
+        days = [d for d in (parse_race_date(e.get("date_of_race")) for e in items) if d is not None]
+        return max(days, default=None)
+
+    def when(day):
+        return (day.isoformat(), f"{(today - day).days:,} days") if day else ("N/A", "N/A")
+
+    last_all, last_top = when(latest(entries)), when(latest(top3))
 
     def rate(items):
         return f"{len(items) / len(finished):.1%} ({len(items)}/{len(finished)})" if finished else "N/A"
@@ -6404,8 +6416,11 @@ def _dom_stats(entries):
         ["Win rate", rate(wins)],
         ["Avg distance (top 3)", f"{distance:,.0f} m" if distance is not None else "N/A"],
         ["Avg days since last race (top 3)", f"{interval:,.0f} days" if interval is not None else "N/A"],
+        ["Last matched date", last_all[0]],
+        ["Days until today", last_all[1]],
+        ["Last matched date (top 3)", last_top[0]],
+        ["Days until today (top 3)", last_top[1]],
     ]
-
 
 def _review_count_chart_rows(counts, labels, total, top_limit=20, members=None):
     import heapq
