@@ -3576,7 +3576,7 @@ def second_filter_widget_load_version_key(owner_id, field_name):
 
 # OPTIONAL_DISTANCE_AND_INTERVAL_FILTERS_V1
 def get_filter_defaults():
-    return {'horse_id': None, 'horse_owner_id': None, 'jockey_id': None, 'previous_jockey_id': None, 'trainer_id': None, 'breeding_farm_id': None, 'stallion_id': None, 'broodmare_sire_id': None, 'venue_ids': [], 'previous_venue_id': None, 'race_name_id': None, 'memo_keyword': '', 'program_number': 0, 'number_of_horses': 0, 'odds_from': 0.0, 'odds_to': 999.9, 'prize_from': 0.0, 'prize_to': 1000000000.0, 'criteria': [], 'criteria_mode': 'AND', 'distance_from': 0, 'distance_to': 5000, 'previous_distance_from': 0, 'previous_distance_to': 5000, 'interval_days_from': 0, 'interval_days_to': 9999, 'enable_weight_change_filter': False, 'weight_change_from': -999.9, 'weight_change_to': 999.9, 'date_from': None, 'date_to': None, 'places': [], 'exclude_places': [], 'enable_bracket_filter': False, 'bracket_from': 1, 'bracket_to': 8, 'enable_horse_filter': False, 'horse_from': 1, 'horse_to': 18, 'enable_weight_filter': False, 'weight_from': 0.0, 'weight_to': 999.9, 'page_size': 50, 'page_number': 1, 'enable_distance_filter': False, 'enable_previous_distance_filter': False, 'enable_interval_days_filter': False, 'race_class_id': None, 'breeding_region_id': None}
+    return {'horse_id': None, 'horse_owner_id': None, 'jockey_id': None, 'previous_jockey_id': None, 'trainer_id': None, 'breeding_farm_id': None, 'stallion_id': None, 'broodmare_sire_id': None, 'venue_ids': [], 'previous_venue_id': None, 'race_name_id': None, 'memo_keyword': '', 'program_number': 0, 'number_of_horses': 0, 'odds_from': 0.0, 'odds_to': 999.9, 'prize_from': 0.0, 'prize_to': 2000000000.0, 'criteria': [], 'criteria_mode': 'AND', 'distance_from': 0, 'distance_to': 5000, 'previous_distance_from': 0, 'previous_distance_to': 5000, 'interval_days_from': 0, 'interval_days_to': 9999, 'enable_weight_change_filter': False, 'weight_change_from': -999.9, 'weight_change_to': 999.9, 'date_from': None, 'date_to': None, 'places': [], 'exclude_places': [], 'enable_bracket_filter': False, 'bracket_from': 1, 'bracket_to': 8, 'enable_horse_filter': False, 'horse_from': 1, 'horse_to': 18, 'enable_weight_filter': False, 'weight_from': 0.0, 'weight_to': 999.9, 'page_size': 50, 'page_number': 1, 'enable_distance_filter': False, 'enable_previous_distance_filter': False, 'enable_interval_days_filter': False, 'race_class_id': None, 'breeding_region_id': None}
 
 
 
@@ -4306,7 +4306,7 @@ def collect_current_filter_data(owner_id):
         return st.session_state.get(saved_filter_key(owner_id, key), default)
     date_from = get_value('date_from')
     date_to = get_value('date_to')
-    return {'horse_id': get_value('horse_id', None), 'horse_owner_id': get_value('horse_owner_id', None), 'jockey_id': get_value('jockey_id', None), 'previous_jockey_id': get_value('previous_jockey_id', None), 'trainer_id': get_value('trainer_id', None), 'breeding_farm_id': get_value('breeding_farm_id', None), 'stallion_id': get_value('stallion_id', None), 'broodmare_sire_id': get_value('broodmare_sire_id', None), 'venue_ids': get_value('venue_ids', []), 'previous_venue_id': get_value('previous_venue_id', None), 'race_name_id': get_value('race_name_id', None), 'memo_keyword': get_value('memo_keyword', ''), 'program_number': get_value('program_number', 0), 'number_of_horses': get_value('number_of_horses', 0), 'odds_from': get_value('odds_from', 0.0), 'odds_to': get_value('odds_to', 999.9), 'prize_from': get_value('prize_from', 0.0), 'prize_to': get_value('prize_to', 1000000000.0), 'criteria_filters': get_value('criteria', []), 'criteria_mode': get_value('criteria_mode', 'AND'), 'distance_from': get_value('distance_from', 0), 'distance_to': get_value('distance_to', 5000), 'previous_distance_from': get_value('previous_distance_from', 0), 'previous_distance_to': get_value('previous_distance_to', 5000), 'interval_days_from': get_value('interval_days_from', 0), 'interval_days_to': get_value('interval_days_to', 9999), 'enable_weight_change_filter': get_value('enable_weight_change_filter', False), 'weight_change_from': get_value('weight_change_from', -999.9), 'weight_change_to': get_value('weight_change_to', 999.9), 'date_from': date_from.isoformat() if isinstance(date_from, date) else None, 'date_to': date_to.isoformat() if isinstance(date_to, date) else None, 'finished_places': get_value('places', []), 'exclude_finished_places': get_value('exclude_places', []), 'enable_bracket_filter': get_value('enable_bracket_filter', False), 'bracket_from': get_value('bracket_from', 1), 'bracket_to': get_value('bracket_to', 8), 'enable_horse_filter': get_value('enable_horse_filter', False), 'horse_from': get_value('horse_from', 1), 'horse_to': get_value('horse_to', 18), 'enable_weight_filter': get_value('enable_weight_filter', False), 'weight_from': get_value('weight_from', 0.0), 'weight_to': get_value('weight_to', 999.9), 'enable_distance_filter': get_value('enable_distance_filter', False), 'enable_previous_distance_filter': get_value('enable_previous_distance_filter', False), 'enable_interval_days_filter': get_value('enable_interval_days_filter', False), 'race_class_id': get_value('race_class_id', None), 'breeding_region_id': get_value('breeding_region_id', None)}
+    return {'horse_id': get_value('horse_id', None), 'horse_owner_id': get_value('horse_owner_id', None), 'jockey_id': get_value('jockey_id', None), 'previous_jockey_id': get_value('previous_jockey_id', None), 'trainer_id': get_value('trainer_id', None), 'breeding_farm_id': get_value('breeding_farm_id', None), 'stallion_id': get_value('stallion_id', None), 'broodmare_sire_id': get_value('broodmare_sire_id', None), 'venue_ids': get_value('venue_ids', []), 'previous_venue_id': get_value('previous_venue_id', None), 'race_name_id': get_value('race_name_id', None), 'memo_keyword': get_value('memo_keyword', ''), 'program_number': get_value('program_number', 0), 'number_of_horses': get_value('number_of_horses', 0), 'odds_from': get_value('odds_from', 0.0), 'odds_to': get_value('odds_to', 999.9), 'prize_from': get_value('prize_from', 0.0), 'prize_to': get_value('prize_to', 2000000000.0), 'criteria_filters': get_value('criteria', []), 'criteria_mode': get_value('criteria_mode', 'AND'), 'distance_from': get_value('distance_from', 0), 'distance_to': get_value('distance_to', 5000), 'previous_distance_from': get_value('previous_distance_from', 0), 'previous_distance_to': get_value('previous_distance_to', 5000), 'interval_days_from': get_value('interval_days_from', 0), 'interval_days_to': get_value('interval_days_to', 9999), 'enable_weight_change_filter': get_value('enable_weight_change_filter', False), 'weight_change_from': get_value('weight_change_from', -999.9), 'weight_change_to': get_value('weight_change_to', 999.9), 'date_from': date_from.isoformat() if isinstance(date_from, date) else None, 'date_to': date_to.isoformat() if isinstance(date_to, date) else None, 'finished_places': get_value('places', []), 'exclude_finished_places': get_value('exclude_places', []), 'enable_bracket_filter': get_value('enable_bracket_filter', False), 'bracket_from': get_value('bracket_from', 1), 'bracket_to': get_value('bracket_to', 8), 'enable_horse_filter': get_value('enable_horse_filter', False), 'horse_from': get_value('horse_from', 1), 'horse_to': get_value('horse_to', 18), 'enable_weight_filter': get_value('enable_weight_filter', False), 'weight_from': get_value('weight_from', 0.0), 'weight_to': get_value('weight_to', 999.9), 'enable_distance_filter': get_value('enable_distance_filter', False), 'enable_previous_distance_filter': get_value('enable_previous_distance_filter', False), 'enable_interval_days_filter': get_value('enable_interval_days_filter', False), 'race_class_id': get_value('race_class_id', None), 'breeding_region_id': get_value('breeding_region_id', None)}
 
 
 
@@ -4342,7 +4342,7 @@ def apply_saved_filter_to_session(owner_id, filter_data, filter_title=''):
     set_value('odds_from', float(filter_data.get('odds_from', 0.0) or 0.0))
     set_value('odds_to', float(filter_data.get('odds_to', 999.9) or 999.9))
     set_value('prize_from', float(filter_data.get('prize_from', 0.0) or 0.0))
-    set_value('prize_to', float(filter_data.get('prize_to', 1000000000.0) or 1000000000.0))
+    set_value('prize_to', float(filter_data.get('prize_to', 2000000000.0) or 2000000000.0))
     set_value('criteria', filter_data.get('criteria_filters', []) or [])
     set_value('criteria_mode', filter_data.get('criteria_mode', 'AND'))
     set_value('distance_from', int(filter_data.get('distance_from', 0) or 0))
@@ -6653,8 +6653,9 @@ def render_second_filter_section(owner_id, first_filtered_checklists, horse_ids,
         second_filter_odds_from = _review_stable_numeric_filter_input(st.number_input, owner_id, 'Second Filter From Odds', min_value=0.0, max_value=999.9, step=0.1, key=second_filter_key(owner_id, 'odds_from'))
         second_filter_odds_to = _review_stable_numeric_filter_input(st.number_input, owner_id, 'Second Filter To Odds', min_value=0.0, max_value=999.9, step=0.1, key=second_filter_key(owner_id, 'odds_to'))
         _rs_range_slider(owner_id, 'Second Filter Odds range slider', second_filter_key(owner_id, 'odds_from'), second_filter_key(owner_id, 'odds_to'), 'odds')
-        second_filter_prize_from = _review_stable_numeric_filter_input(st.number_input, owner_id, 'Second Filter From Prize (¥)', min_value=0.0, max_value=1000000000.0, step=1000.0, key=second_filter_key(owner_id, 'prize_from'))
-        second_filter_prize_to = _review_stable_numeric_filter_input(st.number_input, owner_id, 'Second Filter To Prize (¥)', min_value=0.0, max_value=1000000000.0, step=1000.0, key=second_filter_key(owner_id, 'prize_to'))
+        second_filter_prize_from = _review_stable_numeric_filter_input(st.number_input, owner_id, 'Second Filter From Prize (¥)', min_value=0.0, max_value=2000000000.0, step=1000.0, key=second_filter_key(owner_id, 'prize_from'))
+        second_filter_prize_to = _review_stable_numeric_filter_input(st.number_input, owner_id, 'Second Filter To Prize (¥)', min_value=0.0, max_value=2000000000.0, step=1000.0, key=second_filter_key(owner_id, 'prize_to'))
+        _rs_range_slider(owner_id, 'Second Filter Prize range slider (¥)', second_filter_key(owner_id, 'prize_from'), second_filter_key(owner_id, 'prize_to'), 'prize')
     with right_col:
         second_filter_criteria = st.multiselect('Second Filter by Criteria', [criterion['criteria_name'] for criterion in criteria], key=second_filter_key(owner_id, 'criteria'))
         second_criteria_mode = st.radio('Second Filter criteria match mode', ['AND', 'OR', 'NOT matched by criteria'], horizontal=True, key=second_filter_key(owner_id, 'criteria_mode'))
@@ -6681,6 +6682,7 @@ def render_second_filter_section(owner_id, first_filtered_checklists, horse_ids,
         st.checkbox('Second Filter: Apply Days Since Last Race Filter', key=second_filter_key(owner_id, 'enable_interval_days_filter'))
         second_filter_interval_days_from = _review_stable_numeric_filter_input(st.number_input, owner_id, 'Second Filter From Days Since Last Race', min_value=0, max_value=9999, step=1, key=second_filter_key(owner_id, 'interval_days_from'), disabled=not st.session_state.get(second_filter_key(owner_id, 'enable_interval_days_filter'), False))
         second_filter_interval_days_to = _review_stable_numeric_filter_input(st.number_input, owner_id, 'Second Filter To Days Since Last Race', min_value=0, max_value=9999, step=1, key=second_filter_key(owner_id, 'interval_days_to'), disabled=not st.session_state.get(second_filter_key(owner_id, 'enable_interval_days_filter'), False))
+        _rs_range_slider(owner_id, 'Second Filter Days Since Last Race range slider', second_filter_key(owner_id, 'interval_days_from'), second_filter_key(owner_id, 'interval_days_to'), 'interval_days', disabled=not st.session_state.get(second_filter_key(owner_id, 'enable_interval_days_filter'), False))
         with st.container(key='bd_side_second_weight_change'):
             _bd_side_by_side_css()
             _bd_columns_second_weight_change = st.columns(2)
@@ -7485,8 +7487,9 @@ def render_checklist_review_page():
             filter_odds_from = _review_stable_numeric_filter_input(st.number_input, owner_id, 'From Odds', min_value=0.0, max_value=999.9, step=0.1, key=saved_filter_key(owner_id, 'odds_from'))
             filter_odds_to = _review_stable_numeric_filter_input(st.number_input, owner_id, 'To Odds', min_value=0.0, max_value=999.9, step=0.1, key=saved_filter_key(owner_id, 'odds_to'))
             _rs_range_slider(owner_id, 'Odds range slider', saved_filter_key(owner_id, 'odds_from'), saved_filter_key(owner_id, 'odds_to'), 'odds')
-            filter_prize_from = _review_stable_numeric_filter_input(st.number_input, owner_id, 'From Prize (¥)', min_value=0.0, max_value=1000000000.0, step=1000.0, key=saved_filter_key(owner_id, 'prize_from'))
-            filter_prize_to = _review_stable_numeric_filter_input(st.number_input, owner_id, 'To Prize (¥)', min_value=0.0, max_value=1000000000.0, step=1000.0, key=saved_filter_key(owner_id, 'prize_to'))
+            filter_prize_from = _review_stable_numeric_filter_input(st.number_input, owner_id, 'From Prize (¥)', min_value=0.0, max_value=2000000000.0, step=1000.0, key=saved_filter_key(owner_id, 'prize_from'))
+            filter_prize_to = _review_stable_numeric_filter_input(st.number_input, owner_id, 'To Prize (¥)', min_value=0.0, max_value=2000000000.0, step=1000.0, key=saved_filter_key(owner_id, 'prize_to'))
+            _rs_range_slider(owner_id, 'Prize range slider (¥)', saved_filter_key(owner_id, 'prize_from'), saved_filter_key(owner_id, 'prize_to'), 'prize')
             _bd_review_filter_controls(owner_id)
             _pw_review_filter_controls(owner_id)
         with right_col:
@@ -7515,6 +7518,7 @@ def render_checklist_review_page():
             st.checkbox('Apply Days Since Last Race Filter', key=saved_filter_key(owner_id, 'enable_interval_days_filter'))
             filter_interval_days_from = _review_stable_numeric_filter_input(st.number_input, owner_id, 'From Days Since Last Race', min_value=0, max_value=9999, step=1, help='0 includes records with no previous race date. Use 1 or more to require a calculated interval.', key=saved_filter_key(owner_id, 'interval_days_from'), disabled=not st.session_state.get(saved_filter_key(owner_id, 'enable_interval_days_filter'), False))
             filter_interval_days_to = _review_stable_numeric_filter_input(st.number_input, owner_id, 'To Days Since Last Race', min_value=0, max_value=9999, step=1, key=saved_filter_key(owner_id, 'interval_days_to'), disabled=not st.session_state.get(saved_filter_key(owner_id, 'enable_interval_days_filter'), False))
+            _rs_range_slider(owner_id, 'Days Since Last Race range slider', saved_filter_key(owner_id, 'interval_days_from'), saved_filter_key(owner_id, 'interval_days_to'), 'interval_days', disabled=not st.session_state.get(saved_filter_key(owner_id, 'enable_interval_days_filter'), False))
             with st.container(key='bd_side_first_weight_change'):
                 _bd_side_by_side_css()
                 _bd_columns_first_weight_change = st.columns(2)
@@ -10521,6 +10525,7 @@ def _bd_review_filter_controls(owner_id):
     st.session_state[state["from"][1]] = minimum
     st.session_state[state["to"][1]] = maximum
     st.session_state[state["exact"][1]] = exact
+    _rs_range_slider(owner_id, 'Days Since Birthday range slider', state['from'][0], state['to'][0], 'birthday_days', exact_name='birthday_days')
     summary = st.session_state.get(f"bd_age_summary_{owner_id}")
     if summary is not None and summary[3]:
         matched, total, unknown, _ = summary
@@ -12581,9 +12586,16 @@ def _pc_render(owner_id, first, second=None, second_enabled=False, kind="trainer
 
 # SEQUENCE_BAR_RANGE_SLIDERS_V1
 _RS_SPECS = {
-    "odds": {"min": 0.0, "max": 100.0, "wide_max": 300.0, "step": 0.5, "format": "%.1f", "low_default": 0.0, "high_default": 999.9},
-    "weight": {"min": 350.0, "max": 600.0, "step": 1.0, "format": "%.0f", "low_default": 0.0, "high_default": 999.9},
-    "previous_weight": {"min": 350.0, "max": 600.0, "step": 1.0, "format": "%.0f", "low_default": None, "high_default": None},
+    "odds": {"min": 0.0, "max": 100.0, "wide_max": 300.0, "step": 0.5, "format": "%.1f", "digits": 1, "low_default": 0.0, "high_default": 999.9},
+    "weight": {"min": 350.0, "max": 600.0, "step": 1.0, "format": "%.0f", "digits": 1, "low_default": 0.0, "high_default": 999.9},
+    "previous_weight": {"min": 350.0, "max": 600.0, "step": 1.0, "format": "%.0f", "digits": 1, "low_default": None, "high_default": None},
+    "interval_days": {"min": 0, "scales": [(120, 1), (365, 1), (1000, 5)], "integer": True, "format": "%d",
+                      "low_default": 0, "high_default": 9999, "caption": "days"},
+    "birthday_days": {"min": 0, "scales": [(2000, 5), (3650, 10), (36500, 100)], "integer": True, "format": "%d",
+                      "low_default": None, "high_default": None, "caption": "days"},
+    "prize": {"min": 0.0, "scales": [(10000000.0, 10000.0), (100000000.0, 100000.0), (500000000.0, 500000.0),
+                                     (2000000000.0, 2000000.0)], "format": "%.0f", "digits": 0,
+              "low_default": 0.0, "high_default": 2000000000.0, "caption": "yen"},
 }
 
 _RS_CSS = """<style>
@@ -12606,13 +12618,34 @@ _RS_CSS = """<style>
 </style>"""
 
 
+def _rs_cast(spec, value):
+    return int(round(value)) if spec.get("integer") else float(value)
+
+
+def _rs_scale_label(kind, value):
+    if _RS_SPECS[kind].get("caption") == "yen":
+        return f"¥{value / 1000000000:g}B" if value >= 1000000000 else f"¥{value / 1000000:g}M"
+    return f"0–{value:,}"
+
+
+def _rs_needed_max(spec, numbers):
+    needed = spec["min"]
+    low, high = numbers
+    if low is not None and low > (spec["low_default"] if spec["low_default"] is not None else spec["min"]):
+        needed = max(needed, float(low))
+    if high is not None and (spec["high_default"] is None or high < spec["high_default"]):
+        needed = max(needed, float(high))
+    return needed
+
+
 def _rs_position(spec, number, side):
+    fallback = spec["min"] if side == "low" else spec["max"]
     if number is None:
-        return spec["min"] if side == "low" else spec["max"]
+        return _rs_cast(spec, fallback)
     try:
-        return max(spec["min"], min(spec["max"], float(number)))
+        return _rs_cast(spec, max(spec["min"], min(spec["max"], float(number))))
     except (TypeError, ValueError):
-        return spec["min"] if side == "low" else spec["max"]
+        return _rs_cast(spec, fallback)
 
 
 def _rs_slider_changed(widget_key, base, from_key, to_key, kind, maximum):
@@ -12622,10 +12655,14 @@ def _rs_slider_changed(widget_key, base, from_key, to_key, kind, maximum):
         return
     low, high = float(new[0]), float(new[1])
     previous = st.session_state.get(base + "_prev") or (None, None)
+
+    def number(value):
+        return int(round(value)) if spec.get("integer") else round(value, spec.get("digits", 1))
+
     if low != previous[0]:
-        st.session_state[from_key] = spec["low_default"] if low <= spec["min"] else round(low, 1)
+        st.session_state[from_key] = spec["low_default"] if low <= spec["min"] else number(low)
     if high != previous[1]:
-        st.session_state[to_key] = spec["high_default"] if high >= maximum else round(high, 1)
+        st.session_state[to_key] = spec["high_default"] if high >= maximum else number(high)
     st.session_state[base + "_numbers"] = (st.session_state.get(from_key), st.session_state.get(to_key))
 
 
@@ -12650,9 +12687,21 @@ def _rs_range_slider(owner_id, label, from_key, to_key, kind, disabled=False, ex
                            help=f"Off: the slider covers 0 to {spec['max']:g} for easier fine adjustment. "
                                 f"On: it covers 0 to {spec['wide_max']:g}."):
                 spec["max"] = spec["wide_max"]
-        low = _rs_position(spec, numbers[0], "low")
+        elif spec.get("scales"):
+            scale_key = base + "_scale"
+            maxima = [item[0] for item in spec["scales"]]
+            needed = _rs_needed_max(spec, numbers)
+            fitting = next((m for m in maxima if m >= needed), maxima[-1])
+            current = st.session_state.get(scale_key)
+            if current not in maxima or (changed and current < fitting):
+                st.session_state[scale_key] = fitting
+            chosen = st.radio("Slider scale", maxima, key=scale_key, horizontal=True,
+                              format_func=lambda value: _rs_scale_label(kind, value),
+                              help="A smaller scale makes small ranges easier to set by dragging.")
+            spec["max"] = chosen
+            spec["step"] = dict(spec["scales"])[chosen]
+        low = min(_rs_position(spec, numbers[0], "low"), _rs_position(spec, numbers[1], "high"))
         high = _rs_position(spec, numbers[1], "high")
-        low = min(low, high)
         widget_key = f"{base}_{st.session_state[base + '_version']}_{int(spec['max'])}"
         value = st.slider(label, min_value=spec["min"], max_value=spec["max"], value=(low, high), step=spec["step"],
                           format=spec["format"], key=widget_key, disabled=bool(disabled) or exact,
@@ -12660,6 +12709,13 @@ def _rs_range_slider(owner_id, label, from_key, to_key, kind, disabled=False, ex
                           help="Drag a handle to set the From and To boxes. Drag a handle fully to an end for no limit "
                                "on that side. Type exact values in the boxes above. Disabled while Exact is checked.")
         st.session_state[base + "_prev"] = (float(value[0]), float(value[1]))
+        kind_caption = spec.get("caption")
+        if kind_caption:
+            prefix = "¥" if kind_caption == "yen" else ""
+            unit = " days" if kind_caption == "days" else ""
+            start = "no minimum" if value[0] <= spec["min"] else f"{prefix}{value[0]:,.0f}{unit}"
+            end = "no maximum" if value[1] >= spec["max"] else f"{prefix}{value[1]:,.0f}{unit}"
+            st.caption(f"Slider range: {start} to {end}")
 
 
 def main():
