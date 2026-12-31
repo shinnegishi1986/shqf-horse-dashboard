@@ -6514,10 +6514,10 @@ def _render_review_stacked_count_chart(title, rows, total, category_count):
 # TRAINER_STALLION_STACKED_COUNT_CHARTS_V1
 def render_review_stacked_count_charts(owner_id, first_filtered_checklists, second_filtered_checklists=None, second_filter_enabled=False):
     from collections import Counter
-    show_charts = st.checkbox('Show venue, jockey, trainer and stallion count charts', value=False, key=f'review_stacked_count_charts_visible_20261125_{owner_id}')
+    show_charts = st.checkbox('Show venue, jockey, trainer, stallion, owner, farm, region and broodmare sire count charts', value=False, key=f'review_stacked_count_charts_visible_20261125_{owner_id}')
     if not show_charts:
         return
-    st.subheader('Venue, Jockey, Trainer and Stallion Dominance')
+    st.subheader('Venue, Jockey, Trainer, Stallion, Owner, Farm, Region and Broodmare Sire Dominance')
     use_second_filter = False
     if second_filter_enabled:
         use_second_filter = st.checkbox('Use second-filter results for these charts', value=False, key=f'review_stacked_count_charts_second_filter_{owner_id}')
@@ -6527,7 +6527,7 @@ def render_review_stacked_count_charts(owner_id, first_filtered_checklists, seco
     else:
         records = first_filtered_checklists
         scope = 'First-filter results'
-    st.caption(f'Scope: {scope}, before pagination. Each checklist contributes one count to each chart: venue, jockey, trainer and stallion. Missing selections are included as separate categories. These charts show record concentration, not win rates. Largest individual category is at the left; smaller categories follow. Any combined Other segment is last.')
+    st.caption(f'Scope: {scope}, before pagination. Each checklist contributes one count to each chart: venue, jockey, trainer, stallion, horse owner, breeding farm, breeding region and broodmare sire. Missing selections are included as separate categories. These charts show record concentration, not win rates. Largest individual category is at the left; smaller categories follow. Any combined Other segment is last.')
     total = len(records)
     if total == 0:
         st.info('No matching checklist records for the selected chart scope.')
@@ -6609,6 +6609,31 @@ def render_review_stacked_count_charts(owner_id, first_filtered_checklists, seco
     _render_review_stacked_count_chart('Jockey Count', jockey_rows, total, len(jockey_counts))
     _render_review_stacked_count_chart('Trainer Count', trainer_rows, total, len(trainer_counts))
     _render_review_stacked_count_chart('Stallion Count', stallion_rows, total, len(stallion_counts))
+    for title, prefix, noun in (
+        ('Horse Owner Count', 'horse_owner', 'horse owner'),
+        ('Breeding Farm Count', 'breeding_farm', 'breeding farm'),
+        ('Breeding Region Count', 'breeding_region', 'breeding region'),
+        ('Broodmare Sire Count', 'broodmare_sire', 'broodmare sire'),
+    ):
+        extra_counts = Counter()
+        extra_labels = {}
+        extra_members = {}
+        for entry in records:
+            extra_id = entry.get(prefix + '_id')
+            extra_name = clean_text(entry.get(prefix + '_name'))
+            if extra_id is not None:
+                extra_key = ('id', extra_id)
+                extra_label = extra_name or f'{noun.title()} #{extra_id}'
+            elif extra_name and not extra_name.startswith('No '):
+                extra_key = ('name', extra_name)
+                extra_label = extra_name
+            else:
+                extra_key = ('missing',)
+                extra_label = f'(No {noun} selected)'
+            extra_counts[extra_key] += 1
+            extra_labels[extra_key] = extra_label
+            extra_members.setdefault(extra_key, []).append(entry)
+        _render_review_stacked_count_chart(title, _review_count_chart_rows(extra_counts, extra_labels, total, members=extra_members), total, len(extra_counts))
 
 
 
