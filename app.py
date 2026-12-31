@@ -1052,6 +1052,9 @@ def _rbl_render(owner_id, templates):
                     templates,
                 )
 
+            if st.checkbox("Ticket log", key=prefix + "_tickets"):
+                _tk_article_panel(owner_id, post, templates.get(post["template_id"]))
+
     _rbl_navigation(
         owner_id,
         page,
@@ -2138,6 +2141,355 @@ def _bt_filter_clauses(owner_id, clauses):
         _bt_ensure_columns()
         clauses.append("(" + " OR ".join(_BT_RESULT_CONDITIONS[name] for name in selected) + ")")
 
+# RACE_BLOG_TICKET_LOG_V1
+def _tk_ensure_schema():
+    conn = _rf_db()
+    try:
+        with conn:
+            conn.execute("""CREATE TABLE IF NOT EXISTS rb_ticket_types (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                owner_id INTEGER NOT NULL,
+                name TEXT NOT NULL,
+                normalized TEXT NOT NULL,
+                UNIQUE(owner_id, normalized))""")
+            conn.execute("""CREATE TABLE IF NOT EXISTS rb_tickets (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                owner_id INTEGER NOT NULL,
+                post_id INTEGER NOT NULL REFERENCES rf_blog_posts(id),
+                ticket_type_id INTEGER NOT NULL REFERENCES rb_ticket_types(id),
+                amount INTEGER NOT NULL CHECK(amount >= 0),
+                return_amount INTEGER NOT NULL CHECK(return_amount >= 0),
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)""")
+            conn.execute("""CREATE TABLE IF NOT EXISTS rb_ticket_selections (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                ticket_id INTEGER NOT NULL REFERENCES rb_tickets(id),
+                position INTEGER NOT NULL,
+                horse_number INTEGER NOT NULL CHECK(horse_number BETWEEN 1 AND 99),
+                horse_id INTEGER REFERENCES horses(id))""")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_rb_tickets_post ON rb_tickets(owner_id, post_id)")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_rb_ticket_selections_ticket ON rb_ticket_selections(ticket_id)")
+            if "odds" not in {row["name"] for row in conn.execute("PRAGMA table_info(rb_tickets)")}:
+                conn.execute("ALTER TABLE rb_tickets ADD COLUMN odds REAL")
+    finally:
+        conn.close()
+
+
+def _tk_ticket_type_names(owner_id):
+    return [row["name"] for row in _rf_rows("SELECT name FROM rb_ticket_types WHERE owner_id = ? ORDER BY name", (owner_id,))]
+
+
+def _tk_horse_names(owner_id):
+    return [row["horse_name"] for row in _rf_rows("SELECT horse_name FROM horses WHERE owner_id = ? ORDER BY horse_name", (owner_id,))]
+
+
+def _tk_money(value, signed=False):
+    sign = "+" if signed and value > 0 else ("-" if value < 0 else "")
+    return f"{sign}¥{abs(int(value)):,}"
+
+
+def _tk_result(amount, returned):
+    if returned == 0:
+        return "Lose", "red"
+    if returned > amount:
+        return "Win", "green"
+    if returned == amount:
+        return "Break even", "gray"
+    return "Win, but lost money", "orange"
+
+
+def _tk_save(owner_id, post_id, type_name, selections, amount, returned, odds=None):
+    type_name = " ".join(str(type_name or "").split())
+    if not type_name or len(type_name) > 40:
+        raise ValueError("Enter a ticket type of 1-40 characters.")
+    if isinstance(amount, bool) or amount is None or int(amount) != amount or not 0 < int(amount) <= 1_000_000_000:
+        raise ValueError("Enter a bet amount above 0.")
+    if isinstance(returned, bool) or returned is None or int(returned) != returned or not 0 <= int(returned) <= 1_000_000_000:
+        raise ValueError("Enter the return received. Enter 0 if the ticket lost.")
+    amount, returned = int(amount), int(returned)
+    if odds is not None:
+        if isinstance(odds, bool) or not 1.0 <= float(odds) <= 100000:
+            raise ValueError("Odds must be between 1.0 and 100000, or left empty.")
+        odds = round(float(odds), 1)
+    cleaned = []
+    for number, horse_name in selections:
+        if number is None or int(number) != number or not 1 <= int(number) <= 99:
+            raise ValueError("Every selection needs a horse number.")
+        horse_name = " ".join(str(horse_name or "").split())
+        if len(horse_name) > 100:
+            raise ValueError("A horse name must be 100 characters or fewer.")
+        cleaned.append((int(number), horse_name))
+    if not cleaned:
+        raise ValueError("Add at least one horse number.")
+    _tk_ensure_schema()
+    conn = _rf_db()
+    try:
+        with conn:
+            post = conn.execute(
+                "SELECT t.number_of_horses AS n FROM rf_blog_posts p JOIN rf_race_templates t ON t.id = p.template_id "
+                "WHERE p.owner_id = ? AND p.id = ?", (owner_id, post_id)).fetchone()
+            if post is None:
+                raise ValueError("The article is unavailable for this account.")
+            if post["n"] and any(number > post["n"] for number, _ in cleaned):
+                raise ValueError(f"This race has {post['n']} horses. Use horse numbers from 1 to {post['n']}.")
+            normalized = type_name.casefold()
+            conn.execute("INSERT INTO rb_ticket_types(owner_id, name, normalized) VALUES (?, ?, ?) "
+                         "ON CONFLICT(owner_id, normalized) DO NOTHING", (owner_id, type_name, normalized))
+            type_id = conn.execute("SELECT id FROM rb_ticket_types WHERE owner_id = ? AND normalized = ?",
+                                   (owner_id, normalized)).fetchone()["id"]
+            known = {str(row["horse_name"]).strip().casefold(): row["id"]
+                     for row in conn.execute("SELECT id, horse_name FROM horses WHERE owner_id = ?", (owner_id,))}
+            ticket_id = conn.execute(
+                "INSERT INTO rb_tickets(owner_id, post_id, ticket_type_id, amount, return_amount, odds) VALUES (?, ?, ?, ?, ?, ?)",
+                (owner_id, post_id, type_id, amount, returned, odds)).lastrowid
+            for position, (number, horse_name) in enumerate(cleaned, 1):
+                horse_id = None
+                if horse_name:
+                    horse_id = known.get(horse_name.casefold())
+                    if horse_id is None:
+                        horse_id = conn.execute("INSERT INTO horses(owner_id, horse_name) VALUES (?, ?)",
+                                                (owner_id, horse_name)).lastrowid
+                        known[horse_name.casefold()] = horse_id
+                conn.execute("INSERT INTO rb_ticket_selections(ticket_id, position, horse_number, horse_id) VALUES (?, ?, ?, ?)",
+                             (ticket_id, position, number, horse_id))
+        return ticket_id
+    finally:
+        conn.close()
+
+
+def _tk_delete(owner_id, ticket_id):
+    conn = _rf_db()
+    try:
+        with conn:
+            if conn.execute("SELECT 1 FROM rb_tickets WHERE owner_id = ? AND id = ?", (owner_id, ticket_id)).fetchone():
+                conn.execute("DELETE FROM rb_ticket_selections WHERE ticket_id = ?", (ticket_id,))
+                conn.execute("DELETE FROM rb_tickets WHERE owner_id = ? AND id = ?", (owner_id, ticket_id))
+    finally:
+        conn.close()
+
+
+_TK_SELECT = """SELECT k.id, k.post_id, k.amount, k.return_amount, k.odds, k.created_at, tt.name AS ticket_type,
+        p.title, t.race_date, t.program_number, t.distance, t.number_of_horses, v.venue_name, rn.race_name
+    FROM rb_tickets k
+    JOIN rb_ticket_types tt ON tt.id = k.ticket_type_id
+    JOIN rf_blog_posts p ON p.id = k.post_id AND p.owner_id = k.owner_id
+    JOIN rf_race_templates t ON t.id = p.template_id
+    LEFT JOIN venues v ON v.id = t.venue_id AND v.owner_id = t.owner_id
+    LEFT JOIN race_names rn ON rn.id = t.race_name_id AND rn.owner_id = t.owner_id"""
+
+
+def _tk_attach_picks(tickets):
+    ids = [row["id"] for row in tickets]
+    picks = {}
+    if ids:
+        marks = ",".join("?" for _ in ids)
+        for row in _rf_rows(
+                "SELECT s.ticket_id, s.horse_number, h.horse_name FROM rb_ticket_selections s "
+                "LEFT JOIN horses h ON h.id = s.horse_id WHERE s.ticket_id IN (" + marks + ") ORDER BY s.ticket_id, s.position", ids):
+            text = str(row["horse_number"]) + (f" ({row['horse_name']})" if row["horse_name"] else "")
+            picks.setdefault(row["ticket_id"], []).append(text)
+    for row in tickets:
+        row["picks"] = ", ".join(picks.get(row["id"], []))
+    return tickets
+
+
+def _tk_post_tickets(owner_id, post_id):
+    _tk_ensure_schema()
+    rows = _rf_rows(_TK_SELECT + " WHERE k.owner_id = ? AND k.post_id = ? ORDER BY k.id", (owner_id, post_id))
+    return _tk_attach_picks(rows)
+
+
+_TK_RESULT_CHOICES = ["All bets", "Winning bets (return above ¥0)", "Losing bets (return ¥0)",
+                      "Net profit (return above bet)", "Net loss (return below bet)"]
+
+
+def _tk_search_rows(owner_id, result=None, ticket_types=None, horse_number=None, horses_in_race=None,
+                    distance=None, horse_text="", venues=None, odds_min=None, odds_max=None, limit=500):
+    _tk_ensure_schema()
+    clauses, args = ["k.owner_id = ?"], [owner_id]
+    if result == _TK_RESULT_CHOICES[1]:
+        clauses.append("k.return_amount > 0")
+    elif result == _TK_RESULT_CHOICES[2]:
+        clauses.append("k.return_amount = 0")
+    elif result == _TK_RESULT_CHOICES[3]:
+        clauses.append("k.return_amount > k.amount")
+    elif result == _TK_RESULT_CHOICES[4]:
+        clauses.append("k.return_amount < k.amount")
+    if ticket_types:
+        clauses.append("tt.name IN (" + ",".join("?" for _ in ticket_types) + ")")
+        args.extend(ticket_types)
+    if venues:
+        clauses.append("v.venue_name IN (" + ",".join("?" for _ in venues) + ")")
+        args.extend(venues)
+    if horse_number is not None:
+        clauses.append("EXISTS (SELECT 1 FROM rb_ticket_selections s WHERE s.ticket_id = k.id AND s.horse_number = ?)")
+        args.append(int(horse_number))
+    if horses_in_race is not None:
+        clauses.append("t.number_of_horses = ?")
+        args.append(int(horses_in_race))
+    if distance is not None:
+        clauses.append("t.distance = ?")
+        args.append(int(distance))
+    if str(horse_text or "").strip():
+        clauses.append("EXISTS (SELECT 1 FROM rb_ticket_selections s JOIN horses h ON h.id = s.horse_id "
+                       "WHERE s.ticket_id = k.id AND instr(RF_CASEFOLD(h.horse_name), RF_CASEFOLD(?)) > 0)")
+        args.append(str(horse_text).strip())
+    if odds_min is not None:
+        clauses.append("k.odds >= ?")
+        args.append(float(odds_min))
+    if odds_max is not None:
+        clauses.append("k.odds <= ?")
+        args.append(float(odds_max))
+    sql = (_TK_SELECT + " WHERE " + " AND ".join(clauses) +
+           " ORDER BY t.race_date DESC, t.program_number DESC, k.id DESC LIMIT ?")
+    return _tk_attach_picks(_rf_rows(sql, args + [int(limit)]))
+
+
+def _tk_choice_input(label, names, key, placeholder):
+    import inspect
+    try:
+        parameters = inspect.signature(st.selectbox).parameters
+    except (TypeError, ValueError):
+        parameters = {}
+    if "accept_new_options" in parameters:
+        return st.selectbox(label, names, index=None, accept_new_options=True, key=key, placeholder=placeholder) or ""
+    chosen = st.selectbox(label + " — registered", [""] + list(names), key=key + "_pick",
+                          format_func=lambda value: value or "(none)")
+    typed = st.text_input(label + " — or type a new one", key=key + "_typed")
+    return typed.strip() or chosen or ""
+
+
+def _tk_adjust(count_key, change, maximum):
+    st.session_state[count_key] = max(1, min(maximum, int(st.session_state.get(count_key, 1)) + change))
+
+
+def _tk_odds_text(row):
+    value = row.get("odds")
+    return f" · Odds {float(value):g}" if value is not None else ""
+
+
+def _tk_article_panel(owner_id, post, template):
+    _tk_ensure_schema()
+    post_id = post["id"]
+    maximum = int(template["number_of_horses"]) if template and template.get("number_of_horses") else 18
+    notice = st.session_state.pop(f"tk_notice_{owner_id}_{post_id}", None)
+    if notice:
+        st.success(notice)
+    tickets = _tk_post_tickets(owner_id, post_id)
+    if tickets:
+        bet = sum(t["amount"] for t in tickets)
+        back = sum(t["return_amount"] for t in tickets)
+        st.markdown(f"**Tickets: {len(tickets)}** · Bet {_tk_money(bet)} · Return {_tk_money(back)} · Net {_tk_money(back - bet, True)}")
+        for ticket in tickets:
+            label, colour = _tk_result(ticket["amount"], ticket["return_amount"])
+            net = ticket["return_amount"] - ticket["amount"]
+            st.markdown(f"**{ticket['ticket_type']}** · {ticket['picks']}{_tk_odds_text(ticket)} · Bet {_tk_money(ticket['amount'])} · "
+                        f"Return {_tk_money(ticket['return_amount'])} · Net {_tk_money(net, True)} · :{colour}[**{label}**]")
+            if st.checkbox(f"Delete ticket #{ticket['id']}", key=f"tk_del_{owner_id}_{ticket['id']}"):
+                if st.button("Confirm delete", key=f"tk_del_go_{owner_id}_{ticket['id']}"):
+                    _tk_delete(owner_id, ticket["id"])
+                    st.session_state.pop(f"tk_del_{owner_id}_{ticket['id']}", None)
+                    st.rerun()
+    else:
+        st.caption("No tickets logged for this race yet.")
+    generation = st.session_state.get(f"tk_gen_{owner_id}_{post_id}", 0)
+    base = f"tk_{owner_id}_{post_id}_{generation}"
+    count_key = base + "_count"
+    st.session_state.setdefault(count_key, 1)
+    st.markdown("**Add a ticket**")
+    ticket_type = _tk_choice_input("Ticket type (e.g. 単勝, 複勝, 馬連)", _tk_ticket_type_names(owner_id), base + "_type",
+                                   "Choose a registered type or type a new one")
+    horse_names = _tk_horse_names(owner_id)
+    selections = []
+    for index in range(int(st.session_state[count_key])):
+        left, right = st.columns([1, 3])
+        with left:
+            number = st.number_input(f"Number {index + 1}", min_value=1, max_value=maximum, value=None, step=1,
+                                     key=f"{base}_number_{index}")
+        with right:
+            horse = _tk_choice_input(f"Horse for number {index + 1} — optional", horse_names, f"{base}_horse_{index}",
+                                     "Choose a registered horse or type a new name")
+        selections.append((number, horse))
+    add_col, remove_col = st.columns(2)
+    add_col.button("Add another number", key=base + "_add", on_click=_tk_adjust, args=(count_key, 1, maximum))
+    remove_col.button("Remove last number", key=base + "_remove", on_click=_tk_adjust, args=(count_key, -1, maximum))
+    amount = st.number_input("Bet amount (¥)", min_value=0, max_value=1_000_000_000, value=None, step=100, key=base + "_amount")
+    odds = st.number_input("Odds — optional", min_value=1.0, max_value=100000.0, value=None, step=0.1, format="%.1f", key=base + "_odds")
+    returned = st.number_input("Return received (¥) — enter 0 if the ticket lost", min_value=0, max_value=1_000_000_000,
+                               value=None, step=100, key=base + "_return")
+    if st.button("Save ticket", key=base + "_save"):
+        try:
+            _tk_save(owner_id, post_id, ticket_type, selections, amount, returned, odds=odds)
+        except Exception as error:
+            st.error(f"Ticket was not saved: {error}")
+        else:
+            st.session_state[f"tk_gen_{owner_id}_{post_id}"] = generation + 1
+            st.session_state[f"tk_notice_{owner_id}_{post_id}"] = "Ticket saved."
+            st.rerun()
+
+
+def _tk_search_panel(owner_id):
+    import pandas as pd
+    with st.expander("Ticket Log Search — winning and losing bets", expanded=False):
+        _tk_ensure_schema()
+        left, right = st.columns(2)
+        with left:
+            result = st.selectbox("Result", _TK_RESULT_CHOICES, key=f"tk_s_result_{owner_id}")
+            horse_number = st.number_input("Bet on horse number", min_value=1, max_value=99, value=None, step=1,
+                                           key=f"tk_s_number_{owner_id}")
+            distance = st.number_input("Race distance (m)", min_value=1, max_value=5000, value=None, step=100,
+                                       key=f"tk_s_distance_{owner_id}")
+        with right:
+            horses_in_race = st.number_input("Number of horses in race", min_value=1, max_value=18, value=None, step=1,
+                                             key=f"tk_s_field_{owner_id}")
+            horse_text = st.text_input("Horse name contains", key=f"tk_s_horse_{owner_id}")
+            ticket_types = st.multiselect("Ticket type", _tk_ticket_type_names(owner_id), key=f"tk_s_type_{owner_id}",
+                                          placeholder="All ticket types")
+        venue_names = [r["venue_name"] for r in _rf_rows(
+            "SELECT DISTINCT v.venue_name FROM rf_race_templates t JOIN venues v ON v.id = t.venue_id AND v.owner_id = t.owner_id "
+            "WHERE t.owner_id = ? ORDER BY v.venue_name", (owner_id,))]
+        venues = st.multiselect("Venue", venue_names, key=f"tk_s_venue_{owner_id}", placeholder="All venues")
+        odds_from_col, odds_to_col = st.columns(2)
+        with odds_from_col:
+            odds_min = st.number_input("Odds from", min_value=1.0, max_value=100000.0, value=None, step=0.1, format="%.1f", key=f"tk_s_odds_from_{owner_id}")
+        with odds_to_col:
+            odds_max = st.number_input("Odds to", min_value=1.0, max_value=100000.0, value=None, step=0.1, format="%.1f", key=f"tk_s_odds_to_{owner_id}")
+        if odds_min is not None and odds_max is not None and odds_min > odds_max:
+            st.error("Odds from must not be higher than Odds to.")
+            return
+        if odds_min is not None or odds_max is not None:
+            st.caption("Tickets saved without odds are not included when an odds range is set.")
+        rows = _tk_search_rows(owner_id, result, ticket_types, horse_number, horses_in_race, distance, horse_text, venues, odds_min=odds_min, odds_max=odds_max)
+        if not rows:
+            st.info("No tickets match these conditions.")
+            return
+        bet = sum(r["amount"] for r in rows)
+        back = sum(r["return_amount"] for r in rows)
+        hits = sum(1 for r in rows if r["return_amount"] > 0)
+        st.markdown(f"**{len(rows):,} ticket(s)** · Bet {_tk_money(bet)} · Return {_tk_money(back)} · Net {_tk_money(back - bet, True)} · "
+                    f"Winning tickets {hits:,} ({hits / len(rows):.0%})")
+        latest = rows[0]
+        try:
+            from datetime import date
+            ago = (date.today() - date.fromisoformat(str(latest["race_date"])[:10])).days
+            ago_text = f" ({ago:,} days ago)"
+        except ValueError:
+            ago_text = ""
+        st.markdown(f"**Most recent match:** {latest['race_date']}{ago_text} · {latest['venue_name'] or '(Venue not set)'} "
+                    f"R{latest['program_number']} {latest['race_name'] or ''} · {latest['distance']}m · "
+                    f"{latest['number_of_horses']} horses · {latest['ticket_type']} {latest['picks']}")
+        table = pd.DataFrame([{
+            "Race date": str(r["race_date"]), "Venue": r["venue_name"] or "", "R": int(r["program_number"]),
+            "Race": r["race_name"] or "", "Distance (m)": int(r["distance"]), "Horses": int(r["number_of_horses"]),
+            "Ticket": r["ticket_type"], "Numbers (horses)": r["picks"],
+            "Odds": float(r["odds"]) if r.get("odds") is not None else None, "Bet (¥)": int(r["amount"]),
+            "Return (¥)": int(r["return_amount"]), "Net (¥)": int(r["return_amount"] - r["amount"]),
+            "Result": _tk_result(r["amount"], r["return_amount"])[0], "Article": r["title"],
+        } for r in rows])
+        st.dataframe(table, hide_index=True, use_container_width=True)
+        if len(rows) >= 500:
+            st.caption("Showing the 500 most recent matching tickets. Add conditions to narrow the search.")
+
+
 def _rb_page(owner_id):
     st.header('Race Blog')
     st.caption('Private articles for your account. Add tags by typing a tag and pressing Enter.')
@@ -2171,6 +2523,7 @@ def _rb_page(owner_id):
                     st.session_state[generation_key] = generation + 1
                     st.session_state[f'rb_blog_notice_{owner_id}'] = f'Article #{post_id} saved.'
                     st.rerun()
+    _tk_search_panel(owner_id)
     _rbl_render(owner_id, templates)
 
 
@@ -6299,6 +6652,7 @@ def render_second_filter_section(owner_id, first_filtered_checklists, horse_ids,
         second_filter_number_of_horses = _review_stable_numeric_filter_input(st.number_input, owner_id, 'Second Filter by Number of Horses', min_value=0, max_value=18, step=1, help='0 = all', key=second_filter_key(owner_id, 'number_of_horses'))
         second_filter_odds_from = _review_stable_numeric_filter_input(st.number_input, owner_id, 'Second Filter From Odds', min_value=0.0, max_value=999.9, step=0.1, key=second_filter_key(owner_id, 'odds_from'))
         second_filter_odds_to = _review_stable_numeric_filter_input(st.number_input, owner_id, 'Second Filter To Odds', min_value=0.0, max_value=999.9, step=0.1, key=second_filter_key(owner_id, 'odds_to'))
+        _rs_range_slider(owner_id, 'Second Filter Odds range slider', second_filter_key(owner_id, 'odds_from'), second_filter_key(owner_id, 'odds_to'), 'odds')
         second_filter_prize_from = _review_stable_numeric_filter_input(st.number_input, owner_id, 'Second Filter From Prize (¥)', min_value=0.0, max_value=1000000000.0, step=1000.0, key=second_filter_key(owner_id, 'prize_from'))
         second_filter_prize_to = _review_stable_numeric_filter_input(st.number_input, owner_id, 'Second Filter To Prize (¥)', min_value=0.0, max_value=1000000000.0, step=1000.0, key=second_filter_key(owner_id, 'prize_to'))
     with right_col:
@@ -6371,6 +6725,7 @@ def render_second_filter_section(owner_id, first_filtered_checklists, horse_ids,
         second_filter_weight_from = _review_stable_numeric_filter_input(st.number_input, owner_id, 'Second Filter From Horse Weight (kg)', min_value=0.0, max_value=999.9, step=0.1, key=second_filter_key(owner_id, 'weight_from'))
         second_filter_weight_to = _review_stable_numeric_filter_input(st.number_input, owner_id, 'Second Filter To Horse Weight (kg)', min_value=0.0, max_value=999.9, step=0.1, key=second_filter_key(owner_id, 'weight_to'), disabled=_bd_exact_checked(owner_id, 'second_weight'))
         second_filter_weight_to = _bd_exact_value(owner_id, 'second_weight', second_filter_weight_from, second_filter_weight_to)
+        _rs_range_slider(owner_id, 'Second Filter Horse Weight range slider (kg)', second_filter_key(owner_id, 'weight_from'), second_filter_key(owner_id, 'weight_to'), 'weight', exact_name='second_weight')
     second_selected_filters = {'horse_id': selected_horse_id, 'horse_owner_id': selected_horse_owner_id, 'jockey_id': selected_jockey_id, 'previous_jockey_id': selected_previous_jockey_id, 'trainer_id': selected_trainer_id, 'breeding_farm_id': selected_breeding_farm_id, 'stallion_id': selected_stallion_id, 'broodmare_sire_id': selected_broodmare_sire_id, 'previous_venue_id': selected_previous_venue_id, 'race_name_id': selected_race_name_id, 'race_class_id': rf_second_class_id}
     second_filtered_checklists = filter_checklists(checklists=first_filtered_checklists, selected_filters=second_selected_filters, selected_venue_ids=second_selected_venue_ids, criteria_filters=second_filter_criteria, criteria_mode=second_criteria_mode, distance_from=second_filter_distance_from, distance_to=second_filter_distance_to, previous_distance_from=second_filter_previous_distance_from, previous_distance_to=second_filter_previous_distance_to, interval_days_from=second_filter_interval_days_from, interval_days_to=second_filter_interval_days_to, enable_weight_change_filter=second_filter_enable_weight_change_filter, weight_change_from=second_filter_weight_change_from, weight_change_to=second_filter_weight_change_to, date_from=second_filter_date_from, date_to=second_filter_date_to, memo_keyword=second_filter_memo_keyword, program_number=second_filter_program_number, number_of_horses=second_filter_number_of_horses, finished_places=second_filter_places, exclude_finished_places=second_exclude_finished_places, odds_from=second_filter_odds_from, odds_to=second_filter_odds_to, prize_from=second_filter_prize_from, prize_to=second_filter_prize_to, enable_bracket_filter=second_enable_bracket_filter, bracket_from=second_filter_bracket_from, bracket_to=second_filter_bracket_to, enable_horse_filter=second_enable_horse_filter, horse_from=second_filter_horse_from, horse_to=second_filter_horse_to, enable_weight_filter=second_enable_weight_filter, weight_from=second_filter_weight_from, weight_to=second_filter_weight_to, enable_distance_filter=st.session_state.get(second_filter_key(owner_id, 'enable_distance_filter'), False), enable_previous_distance_filter=st.session_state.get(second_filter_key(owner_id, 'enable_previous_distance_filter'), False), enable_interval_days_filter=st.session_state.get(second_filter_key(owner_id, 'enable_interval_days_filter'), False))
     return (second_filtered_checklists, True)
@@ -7129,6 +7484,7 @@ def render_checklist_review_page():
             filter_number_of_horses = _review_stable_numeric_filter_input(st.number_input, owner_id, 'Filter by Number of Horses', min_value=0, max_value=18, step=1, help='0 = all', key=saved_filter_key(owner_id, 'number_of_horses'))
             filter_odds_from = _review_stable_numeric_filter_input(st.number_input, owner_id, 'From Odds', min_value=0.0, max_value=999.9, step=0.1, key=saved_filter_key(owner_id, 'odds_from'))
             filter_odds_to = _review_stable_numeric_filter_input(st.number_input, owner_id, 'To Odds', min_value=0.0, max_value=999.9, step=0.1, key=saved_filter_key(owner_id, 'odds_to'))
+            _rs_range_slider(owner_id, 'Odds range slider', saved_filter_key(owner_id, 'odds_from'), saved_filter_key(owner_id, 'odds_to'), 'odds')
             filter_prize_from = _review_stable_numeric_filter_input(st.number_input, owner_id, 'From Prize (¥)', min_value=0.0, max_value=1000000000.0, step=1000.0, key=saved_filter_key(owner_id, 'prize_from'))
             filter_prize_to = _review_stable_numeric_filter_input(st.number_input, owner_id, 'To Prize (¥)', min_value=0.0, max_value=1000000000.0, step=1000.0, key=saved_filter_key(owner_id, 'prize_to'))
             _bd_review_filter_controls(owner_id)
@@ -7203,6 +7559,7 @@ def render_checklist_review_page():
             filter_weight_from = _review_stable_numeric_filter_input(st.number_input, owner_id, 'From Horse Weight (kg)', min_value=0.0, max_value=999.9, step=0.1, key=saved_filter_key(owner_id, 'weight_from'))
             filter_weight_to = _review_stable_numeric_filter_input(st.number_input, owner_id, 'To Horse Weight (kg)', min_value=0.0, max_value=999.9, step=0.1, key=saved_filter_key(owner_id, 'weight_to'), disabled=_bd_exact_checked(owner_id, 'first_weight'))
             filter_weight_to = _bd_exact_value(owner_id, 'first_weight', filter_weight_from, filter_weight_to)
+            _rs_range_slider(owner_id, 'Horse Weight range slider (kg)', saved_filter_key(owner_id, 'weight_from'), saved_filter_key(owner_id, 'weight_to'), 'weight', exact_name='first_weight')
         filter_save_col1, filter_save_col2 = st.columns([3, 1])
         with filter_save_col1:
             saved_filter_title = st.text_input('Save current filter with title', placeholder='Example: Tokyo 1600m, -6kg to 2kg, 21-35 days interval', key=saved_filter_key(owner_id, 'new_title'))
@@ -7234,6 +7591,8 @@ def render_checklist_review_page():
         st.caption(f'The second filter matches {second_filter_total} out of {first_filter_total} first-filter result(s): {dominance_percentage:.1f}%. The results list below still shows all first-filter results.')
     render_review_stacked_count_charts(owner_id=owner_id, first_filtered_checklists=first_filtered_checklists, second_filtered_checklists=second_filtered_checklists, second_filter_enabled=second_filter_enabled)
     _jp_render(owner_id, first_filtered_checklists, second_filtered_checklists, second_filter_enabled)
+    _pc_render(owner_id, first_filtered_checklists, second_filtered_checklists, second_filter_enabled, "trainer")
+    _pc_render(owner_id, first_filtered_checklists, second_filtered_checklists, second_filter_enabled, "stallion")
     _review_filter_control_in_column(_review_filter_action_columns[1], render_review_filter_history, owner_id)
     render_review_weight_standard_distribution(owner_id=owner_id, first_filtered_checklists=first_filtered_checklists, second_filtered_checklists=second_filtered_checklists, second_filter_enabled=second_filter_enabled)
     _hm_render(owner_id, first_filtered_checklists, second_filtered_checklists, second_filter_enabled)
@@ -10914,6 +11273,7 @@ def _pw_review_filter_controls(owner_id):
     st.session_state[state["from"][1]] = low
     st.session_state[state["to"][1]] = high
     st.session_state[state["exact"][1]] = exact
+    _rs_range_slider(owner_id, "Previous Weight range slider (kg)", state["from"][0], state["to"][0], "previous_weight", disabled=not enable, exact_name="previous_weight")
 
 
 def _pw_review_checklists(owner_id, checklists):
@@ -11809,13 +12169,13 @@ def _cv_reset_review_view(owner_id):
     prefixes = (
         "review_stacked_count_charts_", "review_weight_standard_distribution_", "review_heatmap_",
         "review_prize_over_time_", "review_condition_timeline_", "review_matrix_",
-        "review_jockey_venue_", "review_results_table_", "review_jockey_place_chart_", "review_horse_birthday_timeline_",
+        "review_jockey_venue_", "review_results_table_", "review_jockey_place_chart_", "review_trainer_place_chart_", "review_stallion_place_chart_", "review_horse_birthday_timeline_",
     )
     defaults = {
         "review_matrix_mode_": "Top-3 rate", "review_jockey_venue_mode_": "Top-3 rate",
         "review_heatmap_venue_minimum_": 3, "review_matrix_minimum_": 1,
         "review_jockey_venue_cell_minimum_": 1, "review_jockey_venue_jockey_minimum_": 3,
-        "review_jockey_venue_jockey_limit_": 20, "review_jockey_place_chart_minimum_": 3, "review_jockey_place_chart_limit_": 15, "review_horse_birthday_timeline_minimum_": 2, "review_horse_birthday_timeline_limit_": 20,
+        "review_jockey_venue_jockey_limit_": 20, "review_jockey_place_chart_minimum_": 3, "review_jockey_place_chart_limit_": 15, "review_trainer_place_chart_minimum_": 3, "review_trainer_place_chart_limit_": 15, "review_stallion_place_chart_minimum_": 3, "review_stallion_place_chart_limit_": 15, "review_horse_birthday_timeline_minimum_": 2, "review_horse_birthday_timeline_limit_": 20,
     }
     suffix = f"_{owner_id}"
     for key in list(st.session_state.keys()):
@@ -12121,6 +12481,186 @@ def _jp_render(owner_id, first, second=None, second_enabled=False):
                "grouped). " + ("Bars are scaled to each jockey's own races. " if percent else "Bar length is the number of races. ")
                + "Hover or tap a segment for its count and share. " + " ".join(notes))
     components.html(page, height=int(max(340, height + 30)), scrolling=False)
+
+# TRAINER_STALLION_PLACE_COUNT_CHART_V1
+def _pc_render(owner_id, first, second=None, second_enabled=False, kind="trainer"):
+    noun, plural = kind, kind + "s"
+    key_base = f"review_{kind}_place_chart"
+    if not st.checkbox(f"Show {noun} place count stacked bar chart", value=False, key=f"{key_base}_visible_{owner_id}"):
+        return
+    from html import escape
+    import streamlit.components.v1 as components
+    use_second = False
+    if second_enabled:
+        use_second = st.checkbox(f"Use second-filter results for the {noun} place chart", value=False,
+                                 key=f"{key_base}_second_{owner_id}")
+    records = second if use_second and second is not None else first
+    minimum_col, limit_col, sort_col = st.columns(3)
+    with minimum_col:
+        minimum = int(st.number_input(f"Minimum races per {noun}", min_value=1, max_value=1000, value=3, step=1,
+                                      key=f"{key_base}_minimum_{owner_id}"))
+    with limit_col:
+        limit = int(st.number_input(f"Maximum {plural} shown", min_value=1, max_value=100, value=15, step=1,
+                                    key=f"{key_base}_limit_{owner_id}"))
+    with sort_col:
+        order = st.selectbox(f"Sort {plural} by", ["Most races", "Most 1st places", "Highest top-3 rate"],
+                             key=f"{key_base}_sort_{owner_id}")
+    percent = st.checkbox(f"Show each bar as a percentage of that {noun}'s races", value=False,
+                          key=f"{key_base}_percent_{owner_id}")
+    counts, members, skipped = {}, {}, 0
+    for entry in records:
+        name_value = str(entry.get(f"{kind}_name") or "").strip()
+        place = str(entry.get("finished_place") or "").strip()
+        if not name_value or not place.isdecimal() or int(place) < 1:
+            skipped += 1
+            continue
+        row = counts.setdefault(name_value, {})
+        row[int(place)] = row.get(int(place), 0) + 1
+        members.setdefault((name_value, int(place)), []).append(entry)
+    scope = "Second filter" if use_second else "First filter"
+    totals = {n: sum(row.values()) for n, row in counts.items()}
+    eligible = [n for n in counts if totals[n] >= minimum]
+    keys = {"Most races": lambda n: (-totals[n], n.casefold()),
+            "Most 1st places": lambda n: (-counts[n].get(1, 0), -totals[n], n.casefold()),
+            "Highest top-3 rate": lambda n: (-sum(counts[n].get(p, 0) for p in (1, 2, 3)) / totals[n], -totals[n], n.casefold())}
+    shown = sorted(eligible, key=keys[order])[:limit]
+    if not shown:
+        st.info(f"No {noun} has {minimum} or more finished races under these conditions.")
+        return
+    places = sorted({p for n in shown for p in counts[n]})
+    left, right, top, row_height, bar_height = 150, 90, 44, 34, 24
+    width = 960
+    height = top + row_height * len(shown) + 28
+    plot = width - left - right
+    scale = plot / max(totals[n] for n in shown) if not percent else None
+    parts = [f'<svg viewBox="0 0 {width} {height}" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;display:block" '
+             f'role="img" aria-label="{noun.title()} place counts"><rect x="0.5" y="0.5" width="{width - 1}" height="{height - 1}" rx="8" '
+             'fill="#f8fafc" stroke="#cbd5e1"/>']
+    x = left
+    for place in places:
+        label = _jp_ordinal(place)
+        parts.append(f'<rect x="{x}" y="12" width="12" height="12" rx="2" fill="{_jp_colour(place)}"/>'
+                     f'<text x="{x + 16}" y="22" font-size="11" fill="#0f172a">{label}</text>')
+        x += 16 + 7 * len(label) + 14
+    for row, name_value in enumerate(shown):
+        y = top + row * row_height
+        total = totals[name_value]
+        short = name_value if len(name_value) <= 19 else name_value[:18] + "…"
+        parts.append(f'<text x="{left - 8}" y="{y + bar_height / 2 + 4}" text-anchor="end" font-size="12" fill="#0f172a">'
+                     f'<title>{escape(name_value)}</title>{escape(short)}</text>')
+        cursor = left
+        for place in places:
+            count = counts[name_value].get(place, 0)
+            if not count:
+                continue
+            seg = plot * count / total if percent else count * scale
+            share = count / total
+            info = _jp_attr([(noun.title(), name_value), ("Place", _jp_ordinal(place)), ("Count", f"{count} of {total} races"),
+                              (f"Share of this {noun}'s races", f"{share:.1%}")]
+                             + _jp_stats(members[(name_value, place)]))
+            parts.append(f'<rect class="cell" x="{cursor:.1f}" y="{y}" width="{max(seg, 0.5):.1f}" height="{bar_height}" '
+                         f'fill="{_jp_colour(place)}" stroke="#ffffff" stroke-width="1" data-info="{info}">'
+                         f'<title>{escape(name_value)}: {_jp_ordinal(place)} place x {count}</title></rect>')
+            if seg >= 20:
+                parts.append(f'<text x="{cursor + seg / 2:.1f}" y="{y + bar_height / 2 + 4}" text-anchor="middle" font-size="11" '
+                             f'fill="#ffffff" pointer-events="none">{count}</text>')
+            cursor += seg
+        parts.append(f'<text x="{width - right + 8}" y="{y + bar_height / 2 + 4}" font-size="11" fill="#475569">{total} races</text>')
+    parts.append("</svg>")
+    page = _hmt_page("".join(parts)).replace("</style>", ".cell.sel{stroke:#f59e0b;stroke-width:3px}</style>", 1)
+    notes = []
+    if len(eligible) > len(shown):
+        notes.append(f"{len(eligible) - len(shown)} more {plural} not shown (limit {limit}).")
+    if skipped:
+        notes.append(f"{skipped} record(s) without a {noun} or a finished place number are not counted.")
+    st.caption(f"{scope}: one bar per {noun}, one colored segment per finishing place (every place is shown separately, nothing is "
+               "grouped). " + (f"Bars are scaled to each {noun}'s own races. " if percent else "Bar length is the number of races. ")
+               + "Hover or tap a segment for its count and share. " + " ".join(notes))
+    components.html(page, height=int(max(340, height + 30)), scrolling=False)
+
+
+# SEQUENCE_BAR_RANGE_SLIDERS_V1
+_RS_SPECS = {
+    "odds": {"min": 0.0, "max": 100.0, "wide_max": 300.0, "step": 0.5, "format": "%.1f", "low_default": 0.0, "high_default": 999.9},
+    "weight": {"min": 350.0, "max": 600.0, "step": 1.0, "format": "%.0f", "low_default": 0.0, "high_default": 999.9},
+    "previous_weight": {"min": 350.0, "max": 600.0, "step": 1.0, "format": "%.0f", "low_default": None, "high_default": None},
+}
+
+_RS_CSS = """<style>
+[class*="st-key-rs_wrap_"] { padding: 4px 18px 10px; }
+[class*="st-key-rs_wrap_"] [role="slider"] {
+    touch-action: none !important;
+    -webkit-user-select: none; user-select: none;
+    cursor: grab;
+    box-shadow: 0 0 0 6px rgba(37, 99, 235, 0.28), 0 1px 4px rgba(0, 0, 0, 0.5) !important;
+}
+[class*="st-key-rs_wrap_"] [role="slider"]::after {
+    content: ""; position: absolute; top: -18px; right: -18px; bottom: -18px; left: -18px;
+}
+[class*="st-key-rs_wrap_"] [data-baseweb="slider"] { touch-action: pan-y; padding-top: 6px; padding-bottom: 6px; }
+@media (pointer: coarse) {
+    [class*="st-key-rs_wrap_"] [role="slider"] { box-shadow: 0 0 0 9px rgba(37, 99, 235, 0.30), 0 1px 4px rgba(0, 0, 0, 0.5) !important; }
+    [class*="st-key-rs_wrap_"] [role="slider"]::after { top: -26px; right: -26px; bottom: -26px; left: -26px; }
+    [class*="st-key-rs_wrap_"] { padding: 10px 24px 16px; }
+}
+</style>"""
+
+
+def _rs_position(spec, number, side):
+    if number is None:
+        return spec["min"] if side == "low" else spec["max"]
+    try:
+        return max(spec["min"], min(spec["max"], float(number)))
+    except (TypeError, ValueError):
+        return spec["min"] if side == "low" else spec["max"]
+
+
+def _rs_slider_changed(widget_key, base, from_key, to_key, kind, maximum):
+    spec = _RS_SPECS[kind]
+    new = st.session_state.get(widget_key)
+    if not new or len(new) != 2:
+        return
+    low, high = float(new[0]), float(new[1])
+    previous = st.session_state.get(base + "_prev") or (None, None)
+    if low != previous[0]:
+        st.session_state[from_key] = spec["low_default"] if low <= spec["min"] else round(low, 1)
+    if high != previous[1]:
+        st.session_state[to_key] = spec["high_default"] if high >= maximum else round(high, 1)
+    st.session_state[base + "_numbers"] = (st.session_state.get(from_key), st.session_state.get(to_key))
+
+
+def _rs_range_slider(owner_id, label, from_key, to_key, kind, disabled=False, exact_name=None):
+    import re
+    spec = dict(_RS_SPECS[kind])
+    base = "rs_" + re.sub(r"[^0-9A-Za-z]+", "_", str(from_key))
+    numbers = (st.session_state.get(from_key), st.session_state.get(to_key))
+    changed = st.session_state.get(base + "_numbers") != numbers
+    if changed:
+        st.session_state[base + "_numbers"] = numbers
+        st.session_state[base + "_version"] = st.session_state.get(base + "_version", 0) + 1
+    exact = bool(exact_name) and bool(_bd_exact_checked(owner_id, exact_name))
+    with st.container(key="rs_wrap_" + base[3:]):
+        st.markdown(_RS_CSS, unsafe_allow_html=True)
+        if spec.get("wide_max"):
+            wide_key = base + "_wide"
+            beyond = any(isinstance(v, (int, float)) and spec["max"] < v < 900 for v in numbers)
+            if wide_key not in st.session_state or (changed and beyond):
+                st.session_state[wide_key] = beyond
+            if st.checkbox(f"Extend slider to {spec['wide_max']:g}", key=wide_key,
+                           help=f"Off: the slider covers 0 to {spec['max']:g} for easier fine adjustment. "
+                                f"On: it covers 0 to {spec['wide_max']:g}."):
+                spec["max"] = spec["wide_max"]
+        low = _rs_position(spec, numbers[0], "low")
+        high = _rs_position(spec, numbers[1], "high")
+        low = min(low, high)
+        widget_key = f"{base}_{st.session_state[base + '_version']}_{int(spec['max'])}"
+        value = st.slider(label, min_value=spec["min"], max_value=spec["max"], value=(low, high), step=spec["step"],
+                          format=spec["format"], key=widget_key, disabled=bool(disabled) or exact,
+                          on_change=_rs_slider_changed, args=(widget_key, base, from_key, to_key, kind, spec["max"]),
+                          help="Drag a handle to set the From and To boxes. Drag a handle fully to an end for no limit "
+                               "on that side. Type exact values in the boxes above. Disabled while Exact is checked.")
+        st.session_state[base + "_prev"] = (float(value[0]), float(value[1]))
+
 
 def main():
     _review_was_logged_in = bool(st.session_state.get('logged_in', False))
